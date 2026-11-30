@@ -111,7 +111,7 @@ fun PlaceSearchDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.42f))
+                .background(colorScheme.scrim.copy(alpha = 0.42f))
                 .clickable(onClick = onDismiss)
                 .statusBarsPadding()
                 .imePadding()
@@ -332,6 +332,7 @@ private fun SearchResultRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 56.dp)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 10.dp)
             .testTag("search_result_${place.source.name.lowercase()}"),

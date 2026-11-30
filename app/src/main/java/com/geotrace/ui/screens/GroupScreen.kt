@@ -970,13 +970,18 @@ fun GroupScreen(
                         showCleanStaleDialog = false
                     },
                     shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = colorScheme.error)
+                    colors = ButtonDefaults.buttonColors(containerColor = colorScheme.error),
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text("Remove Stale")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showCleanStaleDialog = false }, shape = CircleShape) {
+                TextButton(
+                    onClick = { showCleanStaleDialog = false },
+                    shape = CircleShape,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Text("Cancel")
                 }
             }
@@ -1034,13 +1039,18 @@ fun GroupScreen(
                         showP2PPermissionSettingsDialog = false
                         openAppLocationSettings(context)
                     },
-                    shape = CircleShape
+                    shape = CircleShape,
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text("Open App Settings", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showP2PPermissionSettingsDialog = false }, shape = CircleShape) {
+                TextButton(
+                    onClick = { showP2PPermissionSettingsDialog = false },
+                    shape = CircleShape,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Text("Cancel")
                 }
             }

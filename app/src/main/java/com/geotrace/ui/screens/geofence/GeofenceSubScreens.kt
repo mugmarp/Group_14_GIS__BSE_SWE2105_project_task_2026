@@ -363,7 +363,12 @@ internal fun GeofenceAlertsPrecisionSubScreen(
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { onToggleNotifications(!settings.geofenceNotificationEnabled) }
+                            .padding(vertical = 4.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -629,6 +634,9 @@ internal fun GeofenceAlertsPrecisionSubScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 56.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable { viewModel.toggleGeofenceAccuracyGate(!settings.geofenceAccuracyGateEnabled) }
                             .background(customColors.surfaceContainerLow, RoundedCornerShape(16.dp))
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
