@@ -639,7 +639,7 @@ fun MainAppScreen(
                                 contentColor = colorScheme.onError
                             ),
                             shape = CircleShape,
-                            modifier = Modifier.height(48.dp).testTag("stop_find_alarm_btn")
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("stop_find_alarm_btn")
                         ) {
                             Text("Stop Alarm", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                         }

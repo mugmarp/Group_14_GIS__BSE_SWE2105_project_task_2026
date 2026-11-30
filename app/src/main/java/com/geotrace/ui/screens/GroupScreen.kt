@@ -473,7 +473,7 @@ fun GroupScreen(
                                 colors = ButtonDefaults.buttonColors(containerColor = colorScheme.primary),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(48.dp)
+                                    .heightIn(min = 48.dp)
                                     .testTag("create_group_btn")
                             ) {
                                 Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -487,7 +487,7 @@ fun GroupScreen(
                                 border = BorderStroke(1.dp, colorScheme.primary),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(48.dp)
+                                    .heightIn(min = 48.dp)
                                     .testTag("join_group_btn")
                             ) {
                                 Icon(Icons.Default.GroupAdd, contentDescription = null, modifier = Modifier.size(18.dp))

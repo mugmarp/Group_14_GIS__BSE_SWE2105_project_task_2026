@@ -392,7 +392,7 @@ fun ThisDeviceCompactCard(
                                 shape = CircleShape,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(48.dp)
+                                    .heightIn(min = 48.dp)
                                     .testTag("sync_now_btn")
                             ) {
                                 if (isSyncing) {
@@ -417,7 +417,7 @@ fun ThisDeviceCompactCard(
                                     FilledTonalButton(
                                         onClick = onResumeBackgroundProtection,
                                         shape = CircleShape,
-                                        modifier = Modifier.weight(1f).height(48.dp).testTag("resume_protection_btn")
+                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("resume_protection_btn")
                                     ) {
                                         Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
@@ -432,7 +432,7 @@ fun ThisDeviceCompactCard(
                                     OutlinedButton(
                                         onClick = onPauseBackgroundProtection,
                                         shape = CircleShape,
-                                        modifier = Modifier.weight(1f).height(48.dp).testTag("pause_protection_btn")
+                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("pause_protection_btn")
                                     ) {
                                         Icon(Icons.Default.Pause, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
@@ -453,7 +453,7 @@ fun ThisDeviceCompactCard(
                         OutlinedButton(
                             onClick = onOpenNotificationSettings,
                             shape = CircleShape,
-                            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("fix_notif_permission_btn")
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("fix_notif_permission_btn")
                         ) {
                             Icon(Icons.Default.NotificationsActive, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
@@ -466,7 +466,7 @@ fun ThisDeviceCompactCard(
                         OutlinedButton(
                             onClick = onOpenBgLocationSettings,
                             shape = CircleShape,
-                            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("fix_bg_permission_btn")
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("fix_bg_permission_btn")
                         ) {
                             Icon(Icons.Default.Settings, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
@@ -763,7 +763,12 @@ fun P2PRadarControlCard(
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable { onToggleP2P() }
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -862,7 +867,7 @@ fun P2PRadarControlCard(
                                     shape = CircleShape,
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(48.dp)
+                                        .heightIn(min = 48.dp)
                                         .testTag("p2p_enable_bt_btn")
                                 ) {
                                     Text("Bluetooth", fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -874,7 +879,7 @@ fun P2PRadarControlCard(
                                     shape = CircleShape,
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(48.dp)
+                                        .heightIn(min = 48.dp)
                                         .testTag("p2p_enable_loc_btn")
                                 ) {
                                     Text("Location", fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -886,7 +891,7 @@ fun P2PRadarControlCard(
                                     shape = CircleShape,
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(48.dp)
+                                        .heightIn(min = 48.dp)
                                         .testTag("p2p_open_perm_settings_btn")
                                 ) {
                                     Text("Permissions", fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -951,7 +956,7 @@ fun P2PRadarControlCard(
                     shape = CircleShape,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("p2p_rescan_btn")
                 ) {
                     Icon(
@@ -1079,7 +1084,7 @@ fun AuthGateCard(
                 colors = ButtonDefaults.buttonColors(containerColor = colorScheme.primary),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
+                    .heightIn(min = 48.dp)
                     .testTag("google_sign_in_btn")
             ) {
                 if (isSigningIn) {
@@ -1092,7 +1097,7 @@ fun AuthGateCard(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Surface(
                             shape = CircleShape,
-                            color = Color.White,
+                            color = colorScheme.onPrimary,
                             modifier = Modifier.size(22.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {

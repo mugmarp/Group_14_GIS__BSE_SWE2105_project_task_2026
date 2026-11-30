@@ -374,7 +374,7 @@ fun HistoryScreen(
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("history_import_route_btn")
                 ) {
                     Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(17.dp))
@@ -401,7 +401,7 @@ fun HistoryScreen(
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("open_saved_places_btn")
                 ) {
                     Icon(Icons.Default.Bookmark, contentDescription = null, modifier = Modifier.size(17.dp))
@@ -622,7 +622,7 @@ fun HistoryScreen(
                                         containerColor = colorScheme.primary,
                                         contentColor = colorScheme.onPrimary
                                     ),
-                                    modifier = Modifier.height(48.dp)
+                                    modifier = Modifier.heightIn(min = 48.dp)
                                 ) {
                                     Icon(Icons.Default.Route, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
@@ -811,7 +811,7 @@ fun HistoryScreen(
                                         selectedTripFilterId = null
                                     },
                                     shape = CircleShape,
-                                    modifier = Modifier.height(48.dp)
+                                    modifier = Modifier.heightIn(min = 48.dp)
                                 ) {
                                     Text("Clear Filters", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 }
@@ -1181,7 +1181,7 @@ fun HistoryScreen(
                     },
                     enabled = renameInput.isNotBlank(),
                     shape = CircleShape,
-                    modifier = Modifier.height(48.dp)
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text("Save Name", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
@@ -1190,7 +1190,7 @@ fun HistoryScreen(
                 TextButton(
                     onClick = { sessionToRename = null },
                     shape = CircleShape,
-                    modifier = Modifier.height(48.dp)
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text("Cancel", fontSize = 12.sp)
                 }
@@ -1235,7 +1235,7 @@ fun HistoryScreen(
                         containerColor = colorScheme.error,
                         contentColor = colorScheme.onError
                     ),
-                    modifier = Modifier.height(48.dp)
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text(
                         text = if (target.isRecording) "Stop & Delete" else "Delete",
@@ -1248,7 +1248,7 @@ fun HistoryScreen(
                 TextButton(
                     onClick = { sessionToDelete = null },
                     shape = CircleShape,
-                    modifier = Modifier.height(48.dp)
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text("Cancel", fontSize = 12.sp)
                 }
@@ -1291,7 +1291,7 @@ fun HistoryScreen(
                 }
             },
             text = {
-                Column {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     Text(
                         text = "${payload.trackpointCount} trackpoints • ${payload.waypointCount} waypoints • ${payload.lineCount} lines • $sizeLabel",
                         color = colorScheme.onSurfaceVariant,
@@ -1330,7 +1330,7 @@ fun HistoryScreen(
                             shape = CircleShape,
                             modifier = Modifier
                                 .weight(1f)
-                                .height(48.dp)
+                                .heightIn(min = 48.dp)
                                 .testTag("save_export_device_btn")
                         ) {
                             Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -1354,7 +1354,7 @@ fun HistoryScreen(
                             shape = CircleShape,
                             modifier = Modifier
                                 .weight(1f)
-                                .height(48.dp)
+                                .heightIn(min = 48.dp)
                                 .testTag("share_export_btn")
                         ) {
                             Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -1368,7 +1368,7 @@ fun HistoryScreen(
                 TextButton(
                     onClick = { pendingExport = null },
                     shape = CircleShape,
-                    modifier = Modifier.height(48.dp)
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text("Close", color = colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 }
@@ -1822,7 +1822,7 @@ private fun TrailWaypointsDialog(
             TextButton(
                 onClick = onDismiss,
                 shape = CircleShape,
-                modifier = Modifier.height(48.dp)
+                modifier = Modifier.heightIn(min = 48.dp)
             ) {
                 Text("Close", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
@@ -2057,7 +2057,7 @@ private fun SessionHistoryCard(
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                             modifier = Modifier
                                 .weight(1.1f)
-                                .height(48.dp)
+                                .heightIn(min = 48.dp)
                                 .testTag("view_trail_map_btn")
                         ) {
                             Icon(Icons.Default.Map, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -2083,7 +2083,7 @@ private fun SessionHistoryCard(
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                         modifier = Modifier
                             .weight(1.1f)
-                            .height(48.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("view_elevation_btn")
                     ) {
                         Icon(Icons.Default.Terrain, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -2109,7 +2109,7 @@ private fun SessionHistoryCard(
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                             modifier = Modifier
                                 .weight(1f)
-                                .height(48.dp)
+                                .heightIn(min = 48.dp)
                                 .testTag("view_waypoints_btn")
                         ) {
                             Icon(Icons.Default.Flag, contentDescription = null, modifier = Modifier.size(15.dp))
@@ -2131,7 +2131,7 @@ private fun SessionHistoryCard(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp),
+                            .heightIn(min = 48.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
@@ -2200,7 +2200,7 @@ private fun ExportFormatButton(
         colors = ButtonDefaults.outlinedButtonColors(contentColor = color),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-        modifier = modifier.height(48.dp)
+        modifier = modifier.heightIn(min = 48.dp)
     ) {
         Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
@@ -2517,7 +2517,7 @@ private fun TrailElevationDialog(
             TextButton(
                 onClick = onDismiss,
                 shape = CircleShape,
-                modifier = Modifier.height(48.dp)
+                modifier = Modifier.heightIn(min = 48.dp)
             ) {
                 Text("Close", fontWeight = FontWeight.Bold, fontSize = 12.sp)
             }

@@ -253,7 +253,7 @@ fun MemberCard(
                             shape = CircleShape,
                             modifier = Modifier
                                 .weight(1f)
-                                .height(48.dp)
+                                .heightIn(min = 48.dp)
                                 .testTag("locate_member_${member.id.ifBlank { member.userId }}")
                         ) {
                             Icon(
@@ -272,7 +272,7 @@ fun MemberCard(
                             shape = CircleShape,
                             modifier = Modifier
                                 .weight(1f)
-                                .height(48.dp)
+                                .heightIn(min = 48.dp)
                                 .testTag("ring_member_own_${member.deviceId.ifBlank { member.id }}")
                         ) {
                             Icon(
@@ -422,7 +422,7 @@ fun PersonalDeviceCard(
                     shape = CircleShape,
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("locate_device_${device.deviceId}")
                 ) {
                     Icon(
@@ -438,10 +438,13 @@ fun PersonalDeviceCard(
                     Button(
                         onClick = onCancelRingClick,
                         shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(containerColor = customColors.warning),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = customColors.warning,
+                            contentColor = customColors.onWarning
+                        ),
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("cancel_ring_${device.deviceId}")
                     ) {
                         Icon(
@@ -458,7 +461,7 @@ fun PersonalDeviceCard(
                         shape = CircleShape,
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("ring_device_${device.deviceId}")
                     ) {
                         Icon(
@@ -574,7 +577,7 @@ fun P2PPeerCard(
                     shape = CircleShape,
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("locate_p2p_${peer.endpointId}")
                 ) {
                     Icon(
@@ -592,7 +595,7 @@ fun P2PPeerCard(
                     shape = CircleShape,
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("ring_p2p_${peer.endpointId}")
                 ) {
                     Icon(

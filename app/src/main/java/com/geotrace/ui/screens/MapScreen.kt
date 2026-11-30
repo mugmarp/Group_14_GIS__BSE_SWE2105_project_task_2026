@@ -2883,7 +2883,7 @@ fun MapScreen(
                 )
             },
             text = {
-                Column {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     Text(
                         "Enter a name for this field tracking session. Coordinates from your active positioning profile (GPS, Wi-Fi & Cellular) will be persisted to SQLite.",
                         fontSize = 13.sp,
@@ -3372,7 +3372,7 @@ fun MapScreen(
                             shape = CircleShape,
                             modifier = Modifier
                                 .weight(1f)
-                                .height(48.dp)
+                                .heightIn(min = 48.dp)
                                 .testTag("park_dialog_point_btn")
                         ) {
                             Icon(Icons.Default.Explore, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -3393,7 +3393,7 @@ fun MapScreen(
                             shape = CircleShape,
                             modifier = Modifier
                                 .weight(1f)
-                                .height(48.dp)
+                                .heightIn(min = 48.dp)
                                 .testTag("park_dialog_update_btn")
                         ) {
                             Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -3407,7 +3407,7 @@ fun MapScreen(
                 TextButton(
                     onClick = { showParkedSpotDialog = false },
                     shape = CircleShape,
-                    modifier = Modifier.height(48.dp)
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text("Done", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
@@ -3420,7 +3420,7 @@ fun MapScreen(
                         Toast.makeText(context, "Cleared Park/Camp pin", Toast.LENGTH_SHORT).show()
                     },
                     shape = CircleShape,
-                    modifier = Modifier.height(48.dp)
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text("Clear Pin", fontSize = 12.sp, color = colorScheme.error)
                 }

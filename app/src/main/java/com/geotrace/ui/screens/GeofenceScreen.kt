@@ -727,7 +727,12 @@ internal fun GeofenceZoneCard(
         Column(modifier = Modifier.padding(14.dp)) {
             // Top Row: Category Icon + Zone Name + (Active/Inside Badge when enabled) + On/Off Switch
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable { onToggleEnabled(!zone.isEnabled) }
+                    .padding(vertical = 2.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
