@@ -84,6 +84,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.geotrace.model.OfflineDownloadProgress
+import com.geotrace.model.SpeedUnit
 import com.geotrace.navigation.ActiveNavigationState
 import com.geotrace.navigation.NavManeuverType
 import com.geotrace.navigation.NavPreviewState
@@ -93,11 +94,13 @@ import com.geotrace.navigation.NavRouteSource
 import com.geotrace.navigation.VoiceGuidanceMode
 import com.geotrace.navigation.formatNavDistance
 import com.geotrace.navigation.formatNavDuration
+import com.geotrace.service.formatCompassCardinal
 import com.geotrace.ui.theme.JetBrainsMonoFontFamily
 import com.geotrace.ui.theme.LocalCustomColors
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 
 private fun maneuverIcon(type: NavManeuverType): ImageVector = when (type) {
     NavManeuverType.START -> Icons.Default.Navigation
@@ -574,6 +577,12 @@ fun TopTurnManeuverBanner(
                         Text(
                             text = when {
                                 navState.hasArrived -> "You have arrived at ${navState.route.destinationName}"
+                                navState.isOffRoute && !navState.isRerouting && navState.headingBackToRouteDegrees != null -> {
+                                    val cardinal = formatCompassCardinal(navState.headingBackToRouteDegrees)
+                                    val distStr = formatNavDistance(navState.crossTrackDistanceMeters)
+                                    val noteSuffix = navState.rerouteStatusNote?.let { " • $it" } ?: ""
+                                    "Head $cardinal to return ($distStr)$noteSuffix"
+                                }
                                 navState.rerouteStatusNote != null -> navState.rerouteStatusNote
                                 else -> upcomingStep?.instruction?.ifBlank { "Continue on route" } ?: "Follow highlighted route"
                             },
@@ -679,6 +688,120 @@ fun TopTurnManeuverBanner(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+fun SpeedLimitHudBadge(
+    limitKmh: Int,
+    currentSpeedMps: Float,
+    speedUnit: SpeedUnit,
+    modifier: Modifier = Modifier
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val customColors = LocalCustomColors.current
+    val useMph = speedUnit == SpeedUnit.MPH
+    val displayLimit = if (useMph) (limitKmh / 1.60934).roundToInt().coerceAtLeast(5) else limitKmh
+    val limitUnitLabel = if (useMph) "mph" else "km/h"
+    val currentKmh = currentSpeedMps * 3.6f
+    val isOverspeed = currentKmh > (limitKmh + 3f)
+    val liveConvertedSpeed = currentSpeedMps * speedUnit.multiplier
+
+    Row(
+        modifier = modifier.testTag("nav_speed_limit_badge"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = if (isOverspeed) {
+                colorScheme.errorContainer.copy(alpha = 0.96f).compositeOver(colorScheme.surface)
+            } else {
+                colorScheme.surface
+            },
+            shadowElevation = 5.dp,
+            border = BorderStroke(
+                width = 3.dp,
+                color = if (isOverspeed) colorScheme.error else colorScheme.error.copy(alpha = 0.88f)
+            ),
+            modifier = Modifier.size(52.dp)
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier.padding(2.dp)
+            ) {
+                Text(
+                    text = "$displayLimit",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 16.sp,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = if (isOverspeed) colorScheme.onErrorContainer else colorScheme.onSurface,
+                    maxLines = 1
+                )
+                Text(
+                    text = limitUnitLabel,
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isOverspeed) colorScheme.onErrorContainer else colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+            }
+        }
+
+        if (isOverspeed) {
+            Surface(
+                shape = CircleShape,
+                color = colorScheme.errorContainer.copy(alpha = 0.96f).compositeOver(colorScheme.surface),
+                shadowElevation = 4.dp,
+                border = BorderStroke(1.dp, colorScheme.error)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Warning,
+                        contentDescription = "Exceeding speed limit",
+                        tint = colorScheme.error,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = "${liveConvertedSpeed.roundToInt()} ${speedUnit.label}",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 11.5.sp,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = colorScheme.onErrorContainer
+                    )
+                }
+            }
+        } else if (currentSpeedMps > 1.0f) {
+            Surface(
+                shape = CircleShape,
+                color = customColors.surfaceContainerLow.copy(alpha = 0.94f),
+                shadowElevation = 3.dp,
+                border = BorderStroke(1.dp, colorScheme.outlineVariant)
+            ) {
+                Text(
+                    text = "${liveConvertedSpeed.roundToInt()} ${speedUnit.label}",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                )
             }
         }
     }

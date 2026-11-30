@@ -1559,6 +1559,8 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             val firstStep = chosenRoute.steps.firstOrNull()
             val secondStep = chosenRoute.steps.getOrNull(1)
             val fallbackPoint = chosenRoute.points.firstOrNull()
+            val fallbackLat = fallbackPoint?.latitude ?: chosenRoute.originLat
+            val fallbackLon = fallbackPoint?.longitude ?: chosenRoute.originLon
             _activeNavigation.value = ActiveNavigationState(
                 route = chosenRoute,
                 currentStepIndex = 0,
@@ -1570,12 +1572,16 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 etaEpochMs = System.currentTimeMillis() + (chosenRoute.totalDurationSeconds * 1000.0).toLong(),
                 nearestPointIndex = 0,
                 crossTrackDistanceMeters = 0.0,
-                snappedLatitude = fallbackPoint?.latitude ?: chosenRoute.originLat,
-                snappedLongitude = fallbackPoint?.longitude ?: chosenRoute.originLon,
+                snappedLatitude = fallbackLat,
+                snappedLongitude = fallbackLon,
                 snappedBearingDegrees = 0f,
                 isSnappedToRoad = true,
                 isOffRoute = false,
-                voiceMode = _voiceGuidanceMode.value
+                voiceMode = _voiceGuidanceMode.value,
+                nearestRouteLat = fallbackLat,
+                nearestRouteLon = fallbackLon,
+                currentSpeedLimitKmh = chosenRoute.segmentSpeedLimitsKmh.firstOrNull()?.takeIf { it > 0 }
+                    ?: firstStep?.maxSpeedKmh?.takeIf { it > 0 }
             )
         }
 

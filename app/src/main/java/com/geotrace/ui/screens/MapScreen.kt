@@ -155,6 +155,7 @@ import com.geotrace.ui.components.MapViewComposable
 import com.geotrace.ui.components.OfflineMapsDialog
 import com.geotrace.ui.components.PlaceSearchDialog
 import com.geotrace.ui.components.RoutePreviewCard
+import com.geotrace.ui.components.SpeedLimitHudBadge
 import com.geotrace.ui.components.TopTurnManeuverBanner
 import com.geotrace.ui.components.TurnByTurnStepsSheet
 import com.geotrace.ui.components.adaptiveContentWidth
@@ -1111,6 +1112,18 @@ fun MapScreen(
                     onExpandSteps = { showNavStepsSheetRoute = curNavState.route },
                     modifier = Modifier.padding(horizontal = 14.dp)
                 )
+                val speedLimit = curNavState.currentSpeedLimitKmh
+                if (!curNavState.hasArrived && speedLimit != null && speedLimit > 0) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    SpeedLimitHudBadge(
+                        limitKmh = speedLimit,
+                        currentSpeedMps = currentLocation?.speed ?: 0f,
+                        speedUnit = settings.speedUnit,
+                        modifier = Modifier
+                            .align(Alignment.Start)
+                            .padding(horizontal = 14.dp)
+                    )
+                }
             }
 
             // Quick Floating Badges Row (hidden during turn-by-turn nav or route preview for clear map space)

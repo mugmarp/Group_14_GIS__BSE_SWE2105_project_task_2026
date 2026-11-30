@@ -431,8 +431,14 @@ class OfflineCacheRepository(
                     put("bIdx", s.beginPointIndex)
                     put("eIdx", s.endPointIndex)
                     s.roundaboutExit?.let { put("exit", it) }
+                    if (s.maxSpeedKmh > 0) put("maxSpeed", s.maxSpeedKmh)
                 }
             )
+        }
+        val segSpeedsArr = JSONArray().apply {
+            for (lim in route.segmentSpeedLimitsKmh) {
+                put(lim)
+            }
         }
         return JSONObject().apply {
             put("id", route.id)
@@ -448,6 +454,9 @@ class OfflineCacheRepository(
             put("createdAt", route.createdAtMs)
             put("points", ptsArr)
             put("steps", stepsArr)
+            if (route.segmentSpeedLimitsKmh.isNotEmpty()) {
+                put("segSpeedLimits", segSpeedsArr)
+            }
         }.toString()
     }
 
@@ -497,9 +506,17 @@ class OfflineCacheRepository(
                         durationSeconds = st.optDouble("dur", 0.0),
                         beginPointIndex = st.optInt("bIdx", 0).coerceIn(0, points.lastIndex),
                         endPointIndex = st.optInt("eIdx", 0).coerceIn(0, points.lastIndex),
-                        roundaboutExit = if (st.has("exit")) st.optInt("exit") else null
+                        roundaboutExit = if (st.has("exit")) st.optInt("exit") else null,
+                        maxSpeedKmh = st.optInt("maxSpeed", 0).coerceAtLeast(0)
                     )
                 )
+            }
+
+            val segSpeedArr = obj.optJSONArray("segSpeedLimits")
+            val segSpeedLimits = if (segSpeedArr != null) {
+                List(segSpeedArr.length()) { idx -> segSpeedArr.optInt(idx, 0).coerceAtLeast(0) }
+            } else {
+                emptyList()
             }
 
             NavRoute(
@@ -515,7 +532,8 @@ class OfflineCacheRepository(
                 totalDistanceMeters = obj.optDouble("dist", 0.0),
                 totalDurationSeconds = obj.optDouble("dur", 0.0),
                 source = source,
-                createdAtMs = obj.optLong("createdAt", System.currentTimeMillis())
+                createdAtMs = obj.optLong("createdAt", System.currentTimeMillis()),
+                segmentSpeedLimitsKmh = segSpeedLimits
             )
         } catch (_: Exception) {
             null

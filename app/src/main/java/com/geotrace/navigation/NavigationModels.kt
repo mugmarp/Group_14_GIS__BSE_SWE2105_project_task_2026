@@ -54,7 +54,8 @@ data class NavStep(
     val durationSeconds: Double,
     val beginPointIndex: Int,
     val endPointIndex: Int,
-    val roundaboutExit: Int? = null
+    val roundaboutExit: Int? = null,
+    val maxSpeedKmh: Int = 0
 )
 
 data class NavRoute(
@@ -70,7 +71,8 @@ data class NavRoute(
     val totalDistanceMeters: Double,
     val totalDurationSeconds: Double,
     val source: NavRouteSource,
-    val createdAtMs: Long = System.currentTimeMillis()
+    val createdAtMs: Long = System.currentTimeMillis(),
+    val segmentSpeedLimitsKmh: List<Int> = emptyList()
 ) {
     val formattedDistance: String get() = formatNavDistance(totalDistanceMeters)
     val formattedDuration: String get() = formatNavDuration(totalDurationSeconds)
@@ -129,7 +131,10 @@ data class ActiveNavigationState(
     val rerouteStatusNote: String? = null,
     val hasArrived: Boolean = false,
     val voiceMode: VoiceGuidanceMode = VoiceGuidanceMode.VOICE_ON,
-    val headingBackToRouteDegrees: Float? = null
+    val headingBackToRouteDegrees: Float? = null,
+    val nearestRouteLat: Double = snappedLatitude,
+    val nearestRouteLon: Double = snappedLongitude,
+    val currentSpeedLimitKmh: Int? = null
 )
 
 fun formatNavDistance(meters: Double): String {

@@ -2119,11 +2119,8 @@ fun MapViewComposable(
 
                 // 5b. Differential User Self Chevron & Target Bearing Guide Vector Layer
                 val snappedNavPt = activeNavigation?.takeIf { it.isSnappedToRoad }
-                val snapProjectionPt = if (activeNavigation?.isOffRoute == true) {
-                    activeNavigation.route.points.getOrNull(
-                        activeNavigation.nearestPointIndex.coerceIn(0, (activeNavigation.route.points.lastIndex).coerceAtLeast(0))
-                    )
-                } else null
+                val offRouteTargetLat = if (activeNavigation?.isOffRoute == true) activeNavigation.nearestRouteLat else null
+                val offRouteTargetLon = if (activeNavigation?.isOffRoute == true) activeNavigation.nearestRouteLon else null
                 val userTargetSig = UserTargetLayerSig(
                     currentLocation = currentLocation,
                     resolvedBearing = resolvedUserBearing,
@@ -2131,8 +2128,8 @@ fun MapViewComposable(
                     snappedNavLon = snappedNavPt?.snappedLongitude,
                     snappedNavBearing = snappedNavPt?.snappedBearingDegrees,
                     isOffRoute = activeNavigation?.isOffRoute == true,
-                    snappedToProjLat = snapProjectionPt?.latitude,
-                    snappedToProjLon = snapProjectionPt?.longitude,
+                    snappedToProjLat = offRouteTargetLat,
+                    snappedToProjLon = offRouteTargetLon,
                     showAccuracyRing = settings.showAccuracyRing,
                     speedUnit = settings.speedUnit,
                     focusedTarget = focusedTarget,
@@ -2162,8 +2159,9 @@ fun MapViewComposable(
                         val guideTargetGeo: GeoPoint?
                         val guideRayColor: Int
                         when {
-                            activeNavigation != null && activeNavigation.isOffRoute && snapProjectionPt != null -> {
-                                guideTargetGeo = GeoPoint(snapProjectionPt.latitude, snapProjectionPt.longitude)
+                            activeNavigation != null && activeNavigation.isOffRoute &&
+                                offRouteTargetLat != null && offRouteTargetLon != null -> {
+                                guideTargetGeo = GeoPoint(offRouteTargetLat, offRouteTargetLon)
                                 guideRayColor = android.graphics.Color.argb(235, 217, 119, 6)
                             }
                             activeNavigation != null -> {

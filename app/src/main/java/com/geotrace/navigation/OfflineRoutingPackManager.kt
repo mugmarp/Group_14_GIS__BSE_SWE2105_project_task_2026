@@ -184,11 +184,14 @@ class OfflineRoutingPackManager(
                     )
                     val query = """
                         [out:json][timeout:30];
+                        way["highway"~"$HIGHWAY_REGEX"]($bboxStr)->.ways;
+                        .ways out body;
                         (
-                          way["highway"~"$HIGHWAY_REGEX"]($bboxStr);
+                          node(w.ways)["barrier"];
+                          relation(bw.ways)["type"="restriction"];
                         );
                         out body;
-                        >;
+                        .ways >;
                         out skel qt;
                     """.trimIndent()
                     val raw = postOverpassQuery(query, regionId = region.id)

@@ -232,15 +232,24 @@ class NavigationEngine {
             }
         }
 
-        val isSnapped = chosenMatch.distanceMeters <= SNAP_TOLERANCE_METERS && !isOffRouteLatched
+        val bearingDeltaDeg = abs(((chosenMatch.segmentBearingDeg - location.bearing + 540f) % 360f) - 180f)
+        val isOppositeDirection = hasMovingBearing && bearingDeltaDeg > 120f
+        val isSnapped = chosenMatch.distanceMeters <= SNAP_TOLERANCE_METERS &&
+            !isOffRouteLatched &&
+            !isOppositeDirection
         val snappedLat = if (isSnapped) chosenMatch.projLat else location.latitude
         val snappedLon = if (isSnapped) chosenMatch.projLon else location.longitude
-        val snappedBearing = if (isSnapped) {
-            chosenMatch.segmentBearingDeg
-        } else if (location.bearing.isFinite() && location.speed >= 1.5f) {
-            location.bearing
+        val snappedBearing = when {
+            isSnapped -> chosenMatch.segmentBearingDeg
+            location.bearing.isFinite() && (location.speed >= 1.5f || location.bearing != 0f) -> location.bearing
+            else -> chosenMatch.segmentBearingDeg
+        }
+
+        val currentSpeedLimit = if (!isOffRouteLatched && chosenMatch.distanceMeters <= OFF_ROUTE_ENTER_METERS) {
+            route.segmentSpeedLimitsKmh.getOrNull(chosenMatch.segIndex)?.takeIf { it > 0 }
+                ?: currentStep?.maxSpeedKmh?.takeIf { it > 0 }
         } else {
-            chosenMatch.segmentBearingDeg
+            null
         }
 
         val backBearing = if (isOffRouteLatched) {
@@ -275,7 +284,10 @@ class NavigationEngine {
             rerouteStatusNote = rerouteStatusNote,
             hasArrived = hasArrivedLatched,
             voiceMode = voiceMode,
-            headingBackToRouteDegrees = backBearing
+            headingBackToRouteDegrees = backBearing,
+            nearestRouteLat = chosenMatch.projLat,
+            nearestRouteLon = chosenMatch.projLon,
+            currentSpeedLimitKmh = currentSpeedLimit
         )
         return EngineTickOutput(
             state = state,

@@ -408,4 +408,79 @@ class NavigationEngineAndParserTest {
         )!!
         assertEquals(225.0, tick.state.remainingDurationSeconds, 5.0)
     }
+
+    @Test
+    fun navigationEngine_populatesExactOffRouteProjectionOppositeBearingGuardAndSpeedLimits() {
+        // Long Eastbound route: (0.0, 0.0) -> (0.0, 0.010) [~1113m] -> (0.0, 0.020) [~1113m]
+        val pts = listOf(
+            LocationPoint(latitude = 0.0, longitude = 0.0, accuracy = 5f, sessionId = "p3"),
+            LocationPoint(latitude = 0.0, longitude = 0.010, accuracy = 5f, sessionId = "p3"),
+            LocationPoint(latitude = 0.0, longitude = 0.020, accuracy = 5f, sessionId = "p3")
+        )
+        val route = NavRoute(
+            id = "p3_route",
+            profile = NavProfile.DRIVING,
+            originLat = 0.0,
+            originLon = 0.0,
+            destinationName = "Highway End",
+            destinationLat = 0.0,
+            destinationLon = 0.020,
+            points = pts,
+            steps = listOf(
+                NavStep(0, NavManeuverType.START, "Drive East", "Drive East", "Hwy 10", 1113.0, 80.0, 0, 1, maxSpeedKmh = 50),
+                NavStep(1, NavManeuverType.STRAIGHT, "Continue East", "Continue East", "Hwy 10", 1113.0, 50.0, 1, 2, maxSpeedKmh = 80)
+            ),
+            totalDistanceMeters = 2226.0,
+            totalDurationSeconds = 130.0,
+            source = NavRouteSource.OFFLINE_OSM_GRAPH,
+            segmentSpeedLimitsKmh = listOf(50, 80)
+        )
+        val engine = NavigationEngine()
+        engine.setRoute(route)
+
+        // 1. Opposite-direction moving fix 8m north of route heading West (270 deg) vs Eastbound route (90 deg):
+        // Must NOT snap chevron backwards!
+        val oppositeTick = engine.onLocationUpdate(
+            LocationPoint(latitude = 0.00007, longitude = 0.005, accuracy = 5f, speed = 10f, bearing = 270f, sessionId = "nav"),
+            VoiceGuidanceMode.MUTED,
+            nowMs = 1_000L
+        )!!
+        assertFalse("Opposite bearing (>120 deg) must suppress road snap", oppositeTick.state.isSnappedToRoad)
+        assertEquals(270f, oppositeTick.state.snappedBearingDegrees, 1f)
+        assertEquals(50, oppositeTick.state.currentSpeedLimitKmh)
+
+        // 2. Stationary fix while slightly off-snap edge (~30m north) preserves non-zero bearing instead of route bearing
+        val stationaryOffSnap = engine.onLocationUpdate(
+            LocationPoint(latitude = 0.00028, longitude = 0.005, accuracy = 5f, speed = 0.2f, bearing = 215f, sessionId = "nav"),
+            VoiceGuidanceMode.MUTED,
+            nowMs = 2_000L
+        )!!
+        assertFalse(stationaryOffSnap.state.isSnappedToRoad)
+        assertEquals(215f, stationaryOffSnap.state.snappedBearingDegrees, 1f)
+
+        // 3. Snap cleanly onto seg 1 (lon = 0.015) heading East -> speed limit updates to 80 km/h
+        val seg1Tick = engine.onLocationUpdate(
+            LocationPoint(latitude = 0.00005, longitude = 0.015, accuracy = 5f, speed = 18f, bearing = 90f, sessionId = "nav"),
+            VoiceGuidanceMode.MUTED,
+            nowMs = 3_000L
+        )!!
+        assertTrue(seg1Tick.state.isSnappedToRoad)
+        assertEquals(80, seg1Tick.state.currentSpeedLimitKmh)
+
+        // 4. Latch off-route ~110m north at lon = 0.005 (midway along seg 0):
+        // nearestRouteLat/Lon must project orthogonally to ~(0.0, 0.005), NOT discrete vertex (0.0, 0.0)!
+        var offRouteState: ActiveNavigationState? = null
+        for (i in 1..4) {
+            offRouteState = engine.onLocationUpdate(
+                LocationPoint(latitude = 0.0010, longitude = 0.005, accuracy = 5f, speed = 8f, bearing = 0f, sessionId = "nav"),
+                VoiceGuidanceMode.MUTED,
+                nowMs = 4_000L + i * 1_000L
+            )!!.state
+        }
+        assertTrue(offRouteState!!.isOffRoute)
+        assertEquals(0.0, offRouteState.nearestRouteLat, 1e-4)
+        assertEquals(0.005, offRouteState.nearestRouteLon, 1e-4)
+        assertEquals(180f, offRouteState.headingBackToRouteDegrees ?: 0f, 5f)
+        assertEquals(null, offRouteState.currentSpeedLimitKmh)
+    }
 }
