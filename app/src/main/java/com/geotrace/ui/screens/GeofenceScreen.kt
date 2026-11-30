@@ -17,6 +17,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -81,6 +82,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -595,7 +597,9 @@ fun GeofenceScreen(
                         contentColor = colorScheme.onError
                     ),
                     shape = CircleShape,
-                    modifier = Modifier.testTag("confirm_delete_geofence_btn")
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("confirm_delete_geofence_btn")
                 ) {
                     Text("Delete", fontWeight = FontWeight.Bold)
                 }
@@ -603,7 +607,8 @@ fun GeofenceScreen(
             dismissButton = {
                 TextButton(
                     onClick = { pendingDeleteZone = null },
-                    shape = CircleShape
+                    shape = CircleShape,
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text("Cancel", color = colorScheme.onSurfaceVariant)
                 }
@@ -1088,7 +1093,7 @@ private fun GeofenceEditDialog(
                                     selectedContainerColor = colorScheme.primary.copy(alpha = 0.15f),
                                     selectedLabelColor = colorScheme.primary
                                 ),
-                                modifier = Modifier.heightIn(min = 44.dp)
+                                modifier = Modifier.heightIn(min = 48.dp)
                             )
                         }
                     }
@@ -1146,7 +1151,7 @@ private fun GeofenceEditDialog(
                                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
                                         modifier = Modifier
                                             .weight(1f)
-                                            .heightIn(min = 44.dp)
+                                            .heightIn(min = 48.dp)
                                     ) {
                                         Text("${r.toInt()}m", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                     }
@@ -1203,7 +1208,7 @@ private fun GeofenceEditDialog(
                                         },
                                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                                         modifier = Modifier
-                                            .heightIn(min = 44.dp)
+                                            .heightIn(min = 48.dp)
                                             .testTag("pick_geofence_map_btn")
                                     ) {
                                         Icon(Icons.Default.Map, contentDescription = null, modifier = Modifier.size(14.dp))
@@ -1227,7 +1232,7 @@ private fun GeofenceEditDialog(
                                         }
                                     },
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                    modifier = Modifier.heightIn(min = 44.dp)
+                                    modifier = Modifier.heightIn(min = 48.dp)
                                 ) {
                                     Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(14.dp))
                                     Spacer(modifier = Modifier.width(3.dp))
@@ -1289,7 +1294,11 @@ private fun GeofenceEditDialog(
                         )
 
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { alertOnEntry = !alertOnEntry },
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Checkbox(
@@ -1301,7 +1310,11 @@ private fun GeofenceEditDialog(
                         }
 
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { alertOnExit = !alertOnExit },
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Checkbox(
@@ -1317,6 +1330,9 @@ private fun GeofenceEditDialog(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 56.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable { isEnabled = !isEnabled }
                                 .background(
                                     colorScheme.surfaceVariant.copy(alpha = 0.45f),
                                     RoundedCornerShape(16.dp)

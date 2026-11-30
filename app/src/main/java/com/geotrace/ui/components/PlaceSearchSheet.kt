@@ -123,8 +123,9 @@ fun PlaceSearchDialog(
                 shadowElevation = 10.dp,
                 border = BorderStroke(1.dp, colorScheme.outlineVariant),
                 modifier = Modifier
-                    .fillMaxWidth()
                     .align(Alignment.TopCenter)
+                    .adaptiveContentWidth()
+                    .fillMaxWidth()
                     .clickable(enabled = false) {}
                     .testTag("place_search_dialog")
             ) {

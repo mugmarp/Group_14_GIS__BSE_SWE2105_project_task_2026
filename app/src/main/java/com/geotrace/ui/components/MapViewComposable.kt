@@ -407,6 +407,7 @@ fun MapViewComposable(
     onSelectPreviewRoute: ((Int) -> Unit)? = null,
     onRequestDirections: ((String, Double, Double) -> Unit)? = null,
     fabExtraBottomPadding: Dp = 0.dp,
+    recordingPillHeightDp: Dp = 0.dp,
     onCompassStateChanged: ((Float?, Boolean) -> Unit)? = null,
     bottomOverlayPadding: Dp = 0.dp,
     modifier: Modifier = Modifier
@@ -456,6 +457,8 @@ fun MapViewComposable(
     var lastNavRouteCameraId by remember { mutableStateOf<String?>(null) }
     val orientationAnimatorHolder = remember { arrayOfNulls<ValueAnimator>(1) }
     var inspectCardHeightPx by remember { mutableIntStateOf(0) }
+    var mapContainerWidthPx by remember { mutableIntStateOf(0) }
+    var mapContainerHeightPx by remember { mutableIntStateOf(0) }
     var showLayerMenu by remember { mutableStateOf(false) }
     var selectedMarkerInfo by remember { mutableStateOf<MarkerInspectData?>(null) }
     var droppedInspectPin by remember { mutableStateOf<GeoPoint?>(null) }
@@ -1079,6 +1082,10 @@ fun MapViewComposable(
     Box(
         modifier = modifier
             .fillMaxSize()
+            .onSizeChanged {
+                mapContainerWidthPx = it.width
+                mapContainerHeightPx = it.height
+            }
             .testTag("map_canvas_container")
     ) {
         // Genuine OpenStreetMap / Esri Satellite Viewport (Persistent Spatial Foundation)
@@ -2298,6 +2305,12 @@ fun MapViewComposable(
             ?: matchedSearchWaypoint?.altitude
             ?: 0.0
         val hasInspectCoords = inspectLat != null && inspectLon != null && (inspectLat != 0.0 || inspectLon != 0.0)
+        val recordingClearanceDp = if (isRecording) {
+            val pillH = if (recordingPillHeightDp > 0.dp) recordingPillHeightDp else 56.dp
+            14.dp + pillH + 10.dp
+        } else {
+            16.dp
+        }
         val suppressInspectCardForNav = activeNavigation != null || navPreviewState !is NavPreviewState.Idle
 
         if (!suppressInspectCardForNav && inspectCardTitle != null && inspectCardBadge != null) {
@@ -2313,7 +2326,7 @@ fun MapViewComposable(
                     .padding(
                         start = 14.dp,
                         end = 80.dp,
-                        bottom = (if (isRecording) 70.dp else 16.dp) + bottomOverlayPadding
+                        bottom = recordingClearanceDp + bottomOverlayPadding
                     )
                     .widthIn(max = 310.dp)
                     .onSizeChanged { inspectCardHeightPx = it.height }
@@ -2870,7 +2883,7 @@ fun MapViewComposable(
         }
 
         // Calibrated Live Map Scale Bar (stacks cleanly above recording pill / inspect card)
-        val scaleBarBottomPadding = (if (isRecording) 70.dp else 16.dp) +
+        val scaleBarBottomPadding = recordingClearanceDp +
             bottomOverlayPadding +
             fabExtraBottomPadding +
             if (!suppressInspectCardForNav && inspectCardTitle != null && inspectCardBadge != null && inspectCardHeightPx > 0) {
@@ -2900,51 +2913,58 @@ fun MapViewComposable(
             selectedSearchPin == null &&
             inspectedTrailName == null
         val isMapRotated = abs(shortestAngleDeltaDegrees(liveMapOrientation, 0f)) >= 1.5f
+        val fabBottomMargin = 16.dp + bottomOverlayPadding + fabExtraBottomPadding
+        val mapContainerWidthDp = with(density) { mapContainerWidthPx.toDp() }
+        val mapContainerHeightDp = with(density) { mapContainerHeightPx.toDp() }
+        val availableFabVerticalSpaceDp = if (mapContainerHeightPx > 0) {
+            mapContainerHeightDp - fabBottomMargin
+        } else {
+            800.dp
+        }
+        val useCompactTwoColumnFabs = mapContainerHeightPx > 0 &&
+            (mapContainerHeightDp < 540.dp || availableFabVerticalSpaceDp < 420.dp) &&
+            (mapContainerWidthDp >= 480.dp || !isRecording)
 
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(bottom = 16.dp + bottomOverlayPadding + fabExtraBottomPadding, end = 16.dp),
-            horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            if (activeNavigation != null) {
-                val curNav = activeNavigation
-                if (onToggleAutoRotateHeadingUp != null) {
-                    FloatingActionButton(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            val nextEnabled = !settings.autoRotateHeadingUp
-                            onToggleAutoRotateHeadingUp(nextEnabled)
-                            if (nextEnabled) {
-                                isHeadingUpPausedByUser = false
-                                isNavOverviewMode = false
-                                animateMapOrientationTo(-resolvedUserBearing, 300L)
-                            } else {
-                                animateMapOrientationTo(0f, 300L)
-                            }
-                        },
-                        modifier = Modifier
-                            .size(48.dp)
-                            .then(
-                                if (settings.autoRotateHeadingUp) {
-                                    Modifier.border(1.5.dp, colorScheme.primary, RoundedCornerShape(15.dp))
-                                } else Modifier
-                            )
-                            .testTag("nav_heading_mode_btn"),
-                        shape = RoundedCornerShape(15.dp),
-                        containerColor = if (settings.autoRotateHeadingUp) colorScheme.primaryContainer else colorScheme.surface,
-                        contentColor = if (settings.autoRotateHeadingUp) colorScheme.onPrimaryContainer else colorScheme.onSurface,
-                        elevation = androidx.compose.material3.FloatingActionButtonDefaults.elevation(defaultElevation = 3.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (settings.autoRotateHeadingUp) Icons.Default.Navigation else Icons.Default.Explore,
-                            contentDescription = if (settings.autoRotateHeadingUp) "Heading-Up Mode (Tap for North-Up)" else "North-Up Mode (Tap for Heading-Up)",
-                            modifier = Modifier.size(22.dp)
+        val headingModeFab: @Composable () -> Unit = {
+            if (activeNavigation != null && onToggleAutoRotateHeadingUp != null) {
+                FloatingActionButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        val nextEnabled = !settings.autoRotateHeadingUp
+                        onToggleAutoRotateHeadingUp(nextEnabled)
+                        if (nextEnabled) {
+                            isHeadingUpPausedByUser = false
+                            isNavOverviewMode = false
+                            animateMapOrientationTo(-resolvedUserBearing, 300L)
+                        } else {
+                            animateMapOrientationTo(0f, 300L)
+                        }
+                    },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .then(
+                            if (settings.autoRotateHeadingUp) {
+                                Modifier.border(1.5.dp, colorScheme.primary, RoundedCornerShape(15.dp))
+                            } else Modifier
                         )
-                    }
+                        .testTag("nav_heading_mode_btn"),
+                    shape = RoundedCornerShape(15.dp),
+                    containerColor = if (settings.autoRotateHeadingUp) colorScheme.primaryContainer else colorScheme.surface,
+                    contentColor = if (settings.autoRotateHeadingUp) colorScheme.onPrimaryContainer else colorScheme.onSurface,
+                    elevation = androidx.compose.material3.FloatingActionButtonDefaults.elevation(defaultElevation = 3.dp)
+                ) {
+                    Icon(
+                        imageVector = if (settings.autoRotateHeadingUp) Icons.Default.Navigation else Icons.Default.Explore,
+                        contentDescription = if (settings.autoRotateHeadingUp) "Heading-Up Mode (Tap for North-Up)" else "North-Up Mode (Tap for Heading-Up)",
+                        modifier = Modifier.size(22.dp)
+                    )
                 }
+            }
+        }
 
+        val navOverviewFab: @Composable () -> Unit = {
+            val curNav = activeNavigation
+            if (curNav != null) {
                 FloatingActionButton(
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -3001,9 +3021,10 @@ fun MapViewComposable(
                     )
                 }
             }
+        }
 
-            // Compass Reset FAB (rotates live with map orientation; visible whenever rotated or Heading-Up enabled)
-            AnimatedVisibility(
+        val compassResetFab: @Composable () -> Unit = {
+            androidx.compose.animation.AnimatedVisibility(
                 visible = isMapRotated || settings.autoRotateHeadingUp,
                 enter = fadeIn() + scaleIn(initialScale = 0.85f),
                 exit = fadeOut() + scaleOut(targetScale = 0.85f)
@@ -3038,8 +3059,9 @@ fun MapViewComposable(
                     )
                 }
             }
+        }
 
-            // Layer Switcher FAB (opens clean M3 ModalBottomSheet with zero HUD collisions)
+        val layerSwitcherFab: @Composable () -> Unit = {
             if (onSelectTileLayer != null) {
                 FloatingActionButton(
                     onClick = { showLayerMenu = true },
@@ -3054,8 +3076,9 @@ fun MapViewComposable(
                     Icon(Icons.Default.Layers, contentDescription = "Select Map Layer", modifier = Modifier.size(22.dp))
                 }
             }
+        }
 
-            // Recenter FAB (distinct filled primary when locked-following vs outlined surface when free-roaming/paused)
+        val recenterFab: @Composable () -> Unit = {
             FloatingActionButton(
                 onClick = {
                     selectedMarkerInfo = null
@@ -3104,8 +3127,9 @@ fun MapViewComposable(
                     modifier = Modifier.size(22.dp)
                 )
             }
+        }
 
-            // Zoom In / Out Cluster (48dp standard touch targets)
+        val zoomClusterControl: @Composable () -> Unit = {
             Surface(
                 shape = RoundedCornerShape(15.dp),
                 color = colorScheme.surface,
@@ -3131,6 +3155,66 @@ fun MapViewComposable(
                         Icon(Icons.Default.Remove, contentDescription = "Zoom Out", tint = colorScheme.onSurface, modifier = Modifier.size(22.dp))
                     }
                 }
+            }
+        }
+
+        if (useCompactTwoColumnFabs) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(bottom = fabBottomMargin, end = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                val showNavRow = activeNavigation != null
+                val showUtilityRow = (isMapRotated || settings.autoRotateHeadingUp) || onSelectTileLayer != null
+                if (showNavRow || showUtilityRow) {
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (showNavRow) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                headingModeFab()
+                                navOverviewFab()
+                            }
+                        }
+                        if (showUtilityRow) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                compassResetFab()
+                                layerSwitcherFab()
+                            }
+                        }
+                    }
+                }
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    recenterFab()
+                    zoomClusterControl()
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(bottom = fabBottomMargin, end = 16.dp),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                headingModeFab()
+                navOverviewFab()
+                compassResetFab()
+                layerSwitcherFab()
+                recenterFab()
+                zoomClusterControl()
             }
         }
 

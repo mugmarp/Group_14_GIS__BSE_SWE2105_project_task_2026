@@ -95,13 +95,19 @@ fun CreateGroupDialog(
                 onClick = onConfirm,
                 enabled = groupName.isNotBlank(),
                 shape = CircleShape,
-                modifier = Modifier.testTag("confirm_create_group_btn")
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("confirm_create_group_btn")
             ) {
                 Text("Create")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, shape = CircleShape) {
+            TextButton(
+                onClick = onDismiss,
+                shape = CircleShape,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
                 Text("Cancel")
             }
         }
@@ -165,13 +171,19 @@ fun JoinGroupDialog(
                 onClick = onConfirm,
                 enabled = trimmedLength >= 4,
                 shape = CircleShape,
-                modifier = Modifier.testTag("confirm_join_group_btn")
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("confirm_join_group_btn")
             ) {
                 Text("Join")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, shape = CircleShape) {
+            TextButton(
+                onClick = onDismiss,
+                shape = CircleShape,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
                 Text("Cancel")
             }
         }
@@ -234,13 +246,19 @@ fun RenameDeviceDialog(
                 onClick = onConfirm,
                 enabled = callsign.isNotBlank(),
                 shape = CircleShape,
-                modifier = Modifier.testTag("confirm_callsign_btn")
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("confirm_callsign_btn")
             ) {
                 Text("Save")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, shape = CircleShape) {
+            TextButton(
+                onClick = onDismiss,
+                shape = CircleShape,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
                 Text("Cancel")
             }
         }
@@ -270,13 +288,19 @@ fun RemoveDeviceDialog(
                 onClick = onConfirm,
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(containerColor = colorScheme.error),
-                modifier = Modifier.testTag("confirm_remove_device_btn")
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("confirm_remove_device_btn")
             ) {
                 Text("Remove")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, shape = CircleShape) {
+            TextButton(
+                onClick = onDismiss,
+                shape = CircleShape,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
                 Text("Cancel")
             }
         }
@@ -317,13 +341,19 @@ fun RemoveGroupMemberDialog(
                 onClick = onConfirm,
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(containerColor = colorScheme.error),
-                modifier = Modifier.testTag("confirm_remove_group_member_btn")
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("confirm_remove_group_member_btn")
             ) {
                 Text("Remove")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, shape = CircleShape) {
+            TextButton(
+                onClick = onDismiss,
+                shape = CircleShape,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
                 Text("Cancel")
             }
         }
@@ -353,13 +383,19 @@ fun DeleteGroupDialog(
                 onClick = onConfirm,
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(containerColor = colorScheme.error),
-                modifier = Modifier.testTag("confirm_delete_group_btn")
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("confirm_delete_group_btn")
             ) {
                 Text("Delete Group")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, shape = CircleShape) {
+            TextButton(
+                onClick = onDismiss,
+                shape = CircleShape,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
                 Text("Cancel")
             }
         }
@@ -399,13 +435,19 @@ fun LeaveGroupConfirmDialog(
                 onClick = onConfirm,
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(containerColor = colorScheme.error),
-                modifier = Modifier.testTag("confirm_leave_group_btn")
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("confirm_leave_group_btn")
             ) {
                 Text(if (isSoleMember) "Leave & Delete" else "Leave Group")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, shape = CircleShape) {
+            TextButton(
+                onClick = onDismiss,
+                shape = CircleShape,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
                 Text("Cancel")
             }
         }
@@ -464,13 +506,19 @@ fun SignOutConfirmDialog(
                 onClick = { onConfirm(unlinkDevice) },
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(containerColor = colorScheme.error),
-                modifier = Modifier.testTag("confirm_sign_out_btn")
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("confirm_sign_out_btn")
             ) {
                 Text("Sign Out")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, shape = CircleShape) {
+            TextButton(
+                onClick = onDismiss,
+                shape = CircleShape,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
                 Text("Cancel")
             }
         }
@@ -498,13 +546,19 @@ fun BackgroundLocationSettingsDialog(
             Button(
                 onClick = onOpenSettings,
                 shape = CircleShape,
-                modifier = Modifier.testTag("open_bg_location_settings_btn")
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("open_bg_location_settings_btn")
             ) {
                 Text("Open Settings")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, shape = CircleShape) {
+            TextButton(
+                onClick = onDismiss,
+                shape = CircleShape,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
                 Text("Later")
             }
         }
@@ -534,7 +588,9 @@ fun ProtectionSignInRequiredDialog(
                 onClick = onSignInClick,
                 enabled = !isSigningIn,
                 shape = CircleShape,
-                modifier = Modifier.testTag("protection_sign_in_btn")
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("protection_sign_in_btn")
             ) {
                 Text(if (isSigningIn) "Signing in..." else "Sign in with Google")
             }
@@ -543,7 +599,8 @@ fun ProtectionSignInRequiredDialog(
             TextButton(
                 onClick = onDismiss,
                 enabled = !isSigningIn,
-                shape = CircleShape
+                shape = CircleShape,
+                modifier = Modifier.heightIn(min = 48.dp)
             ) {
                 Text("Not Now")
             }

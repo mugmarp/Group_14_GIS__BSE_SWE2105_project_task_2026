@@ -267,6 +267,7 @@ fun OfflineMapsDialog(
                 border = BorderStroke(1.dp, colorScheme.outlineVariant),
                 shadowElevation = 10.dp,
                 modifier = Modifier
+                    .adaptiveContentWidth()
                     .fillMaxWidth(0.94f)
                     .heightIn(max = adaptiveMaxHeight)
                     .testTag("offline_maps_dialog")
@@ -957,7 +958,8 @@ fun OfflineMapsDialog(
                         showClearCacheConfirm = false
                     },
                     shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = colorScheme.error)
+                    colors = ButtonDefaults.buttonColors(containerColor = colorScheme.error),
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text("Clear All")
                 }
@@ -965,7 +967,8 @@ fun OfflineMapsDialog(
             dismissButton = {
                 TextButton(
                     onClick = { showClearCacheConfirm = false },
-                    shape = CircleShape
+                    shape = CircleShape,
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text("Cancel")
                 }

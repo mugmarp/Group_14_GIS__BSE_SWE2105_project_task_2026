@@ -102,10 +102,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -122,7 +124,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -130,7 +135,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -326,6 +330,14 @@ fun MapScreen(
     var showSearchDialog by rememberSaveable { mutableStateOf(false) }
     var sessionNameInput by rememberSaveable { mutableStateOf("") }
     var isHeaderExpanded by rememberSaveable { mutableStateOf(false) }
+    var wasNavigatingActive by rememberSaveable { mutableStateOf(activeNavigation != null) }
+    LaunchedEffect(activeNavigation != null) {
+        val isNavigatingNow = activeNavigation != null
+        if (isNavigatingNow && !wasNavigatingActive) {
+            isHeaderExpanded = false
+        }
+        wasNavigatingActive = isNavigatingNow
+    }
     var showParkedSpotDialog by rememberSaveable { mutableStateOf(false) }
     var showNavStepsSheetRoute by remember { mutableStateOf<NavRoute?>(null) }
     var liveCompassAzimuth by remember { mutableStateOf<Float?>(null) }
@@ -500,6 +512,37 @@ fun MapScreen(
         target
     }
 
+    val density = LocalDensity.current
+    var bottomNavBarHeightPx by remember { mutableIntStateOf(0) }
+    var routePreviewCardHeightPx by remember { mutableIntStateOf(0) }
+    var recordingPillHeightPx by remember { mutableIntStateOf(0) }
+    val showBottomNavBar = !isPickingGeofenceCenter && activeNavigation != null
+    val showRoutePreviewCard = !isPickingGeofenceCenter && navPreviewState !is NavPreviewState.Idle
+    val showRecordingPill = !isPickingGeofenceCenter && activeSession != null
+
+    LaunchedEffect(showBottomNavBar) {
+        if (!showBottomNavBar) bottomNavBarHeightPx = 0
+    }
+    LaunchedEffect(showRoutePreviewCard) {
+        if (!showRoutePreviewCard) routePreviewCardHeightPx = 0
+    }
+    LaunchedEffect(showRecordingPill) {
+        if (!showRecordingPill) recordingPillHeightPx = 0
+    }
+
+    val measuredFabExtraBottomPadding = when {
+        showRoutePreviewCard ->
+            if (routePreviewCardHeightPx > 0) with(density) { routePreviewCardHeightPx.toDp() } + 14.dp else 218.dp
+        showBottomNavBar ->
+            if (bottomNavBarHeightPx > 0) with(density) { bottomNavBarHeightPx.toDp() } + 14.dp else 86.dp
+        else -> 0.dp
+    }
+    val measuredRecordingPillHeightDp = if (showRecordingPill && recordingPillHeightPx > 0) {
+        with(density) { recordingPillHeightPx.toDp() }
+    } else {
+        0.dp
+    }
+
     Box(modifier = modifier.fillMaxSize()) {
         val activeInspect = inspectedTrail
         val displayedTrailPoints = activeInspect?.points ?: trailPoints
@@ -650,11 +693,8 @@ fun MapScreen(
                     destinationLon = lon
                 )
             },
-            fabExtraBottomPadding = when {
-                navPreviewState !is NavPreviewState.Idle -> 218.dp
-                activeNavigation != null -> 86.dp
-                else -> 0.dp
-            },
+            fabExtraBottomPadding = measuredFabExtraBottomPadding,
+            recordingPillHeightDp = measuredRecordingPillHeightDp,
             onCompassStateChanged = { az, lowAcc ->
                 liveCompassAzimuth = az
                 isCompassLowAccuracy = lowAcc
@@ -1146,7 +1186,7 @@ fun MapScreen(
                         color = colorScheme.primary,
                         shadowElevation = 3.dp,
                         modifier = Modifier
-                            .heightIn(min = 42.dp)
+                            .heightIn(min = 48.dp)
                             .clip(CircleShape)
                             .clickable {
                                 if (!com.geotrace.service.LocationForegroundService.hasLocationPermission(context)) {
@@ -1190,7 +1230,7 @@ fun MapScreen(
                         if (selectedSearchPin != null) colorScheme.primary else colorScheme.outlineVariant
                     ),
                     modifier = Modifier
-                        .heightIn(min = 40.dp)
+                        .heightIn(min = 48.dp)
                         .clip(CircleShape)
                         .clickable {
                             viewModel.refreshSearchNetworkStatus()
@@ -1229,7 +1269,7 @@ fun MapScreen(
                     shadowElevation = 3.dp,
                     border = BorderStroke(1.dp, colorScheme.outlineVariant),
                     modifier = Modifier
-                        .heightIn(min = 40.dp)
+                        .heightIn(min = 48.dp)
                         .clip(CircleShape)
                         .clickable { showProfileDialog = true }
                         .testTag("floating_profile_pill")
@@ -1287,7 +1327,7 @@ fun MapScreen(
                             }
                         ),
                         modifier = Modifier
-                            .heightIn(min = 40.dp)
+                            .heightIn(min = 48.dp)
                             .clip(CircleShape)
                             .clickable {
                                 if (hasQuickLocateTargets) {
@@ -1356,7 +1396,7 @@ fun MapScreen(
                         shadowElevation = 3.dp,
                         border = BorderStroke(1.dp, colorScheme.primary),
                         modifier = Modifier
-                            .heightIn(min = 40.dp)
+                            .heightIn(min = 48.dp)
                             .clip(CircleShape)
                             .clickable { showOfflineMapsDialog = true }
                             .testTag("offline_caching_chip")
@@ -1393,7 +1433,7 @@ fun MapScreen(
                         shadowElevation = 3.dp,
                         border = BorderStroke(1.dp, zoneTint),
                         modifier = Modifier
-                            .heightIn(min = 40.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("active_geofence_chip")
                     ) {
                         Row(
@@ -1425,7 +1465,7 @@ fun MapScreen(
                         shadowElevation = 3.dp,
                         border = BorderStroke(1.dp, customColors.warning.copy(alpha = 0.55f)),
                         modifier = Modifier
-                            .heightIn(min = 40.dp)
+                            .heightIn(min = 48.dp)
                             .clip(CircleShape)
                             .clickable {
                                 viewModel.toggleCellTowerPin(false)
@@ -1481,7 +1521,7 @@ fun MapScreen(
                         shadowElevation = 3.dp,
                         border = BorderStroke(1.dp, if (sunsetWarn) customColors.warning else colorScheme.outlineVariant),
                         modifier = Modifier
-                            .heightIn(min = 40.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("daylight_solar_chip")
                     ) {
                         Row(
@@ -1512,7 +1552,7 @@ fun MapScreen(
                     shadowElevation = 3.dp,
                     border = BorderStroke(1.dp, if (parkedSpot != null) customColors.warning else colorScheme.outlineVariant),
                     modifier = Modifier
-                        .heightIn(min = 40.dp)
+                        .heightIn(min = 48.dp)
                         .clip(CircleShape)
                         .clickable {
                             if (parkedSpot == null) {
@@ -1569,7 +1609,7 @@ fun MapScreen(
                         shadowElevation = 3.dp,
                         border = BorderStroke(1.dp, if (isBacktrackingActiveTrail) colorScheme.tertiary else colorScheme.outlineVariant),
                         modifier = Modifier
-                            .heightIn(min = 40.dp)
+                            .heightIn(min = 48.dp)
                             .clip(CircleShape)
                             .clickable {
                                 if (isBacktrackingActiveTrail) {
@@ -1610,7 +1650,7 @@ fun MapScreen(
                     shadowElevation = 3.dp,
                     border = BorderStroke(1.dp, if (importedRoute != null) colorScheme.tertiary else colorScheme.outlineVariant),
                     modifier = Modifier
-                        .heightIn(min = 40.dp)
+                        .heightIn(min = 48.dp)
                         .clip(CircleShape)
                         .clickable {
                             importRouteLauncher.launch(arrayOf("*/*"))
@@ -2172,11 +2212,13 @@ fun MapScreen(
 
         // Slim Single-Row Recording Pill (shown ONLY while actively recording; lifts above BottomNavTripBar/RoutePreviewCard)
         val recordingBottomOffset = when {
-            navPreviewState !is NavPreviewState.Idle -> 14.dp + bottomOverlayPadding + 220.dp
-            activeNavigation != null -> 14.dp + bottomOverlayPadding + 84.dp
+            showRoutePreviewCard -> 14.dp + bottomOverlayPadding +
+                if (routePreviewCardHeightPx > 0) with(density) { routePreviewCardHeightPx.toDp() } + 12.dp else 220.dp
+            showBottomNavBar -> 14.dp + bottomOverlayPadding +
+                if (bottomNavBarHeightPx > 0) with(density) { bottomNavBarHeightPx.toDp() } + 12.dp else 84.dp
             else -> 14.dp + bottomOverlayPadding
         }
-        if (!isPickingGeofenceCenter && activeSession != null) {
+        if (showRecordingPill) {
             val session = activeSession!!
             val isPaused = session.isPaused
             val accentPillColor = if (isPaused) customColors.warning else colorScheme.error
@@ -2184,6 +2226,7 @@ fun MapScreen(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(start = 14.dp, end = 78.dp, bottom = recordingBottomOffset)
+                    .onSizeChanged { recordingPillHeightPx = it.height }
                     .testTag("floating_recording_pill"),
                 shape = RoundedCornerShape(24.dp),
                 color = colorScheme.surface,
@@ -2230,7 +2273,7 @@ fun MapScreen(
                     Button(
                         onClick = { viewModel.stopTracking() },
                         modifier = Modifier
-                            .heightIn(min = 44.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("stop_track_btn"),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = colorScheme.error,
@@ -2268,6 +2311,7 @@ fun MapScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(start = 14.dp, end = 14.dp, bottom = 14.dp + bottomOverlayPadding)
+                    .onSizeChanged { bottomNavBarHeightPx = it.height }
             )
         }
 
@@ -2319,6 +2363,7 @@ fun MapScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(start = 14.dp, end = 14.dp, bottom = 14.dp + bottomOverlayPadding)
+                    .onSizeChanged { routePreviewCardHeightPx = it.height }
             )
         }
     }
@@ -2806,7 +2851,8 @@ fun MapScreen(
             confirmButton = {
                 TextButton(
                     onClick = { showProfileDialog = false },
-                    shape = CircleShape
+                    shape = CircleShape,
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text("Close", fontWeight = FontWeight.Bold, color = colorScheme.primary)
                 }
@@ -3254,7 +3300,7 @@ fun MapScreen(
                             ) {
                                 Text(
                                     text = peer.displayName.trim().take(2).uppercase().ifBlank { "P2" },
-                                    color = Color.White,
+                                    color = colorScheme.onTertiary,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold
                                 )

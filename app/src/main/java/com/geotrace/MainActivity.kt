@@ -95,6 +95,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.compose.material.icons.filled.NotificationsActive
 import com.geotrace.model.AppThemeMode
+import com.geotrace.ui.components.adaptiveContentWidth
 import com.geotrace.ui.screens.CellularDiagnosticScreen
 import com.geotrace.ui.screens.GeofenceScreen
 import com.geotrace.ui.screens.GroupScreen
@@ -374,61 +375,68 @@ fun MainAppScreen(
                         }
                         .testTag("bottom_nav_bar")
                 ) {
-                    Row(
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .navigationBarsPadding(),
+                        contentAlignment = Alignment.Center
                     ) {
-                        val navTabs = listOf(
-                            Triple(Screen.MAP, "Map", Icons.Default.Map to Icons.Outlined.OutlinedMap),
-                            Triple(Screen.GROUPS, "Devices", Icons.Default.Group to Icons.Outlined.OutlinedGroup)
-                        )
-                        navTabs.forEach { (screen, label, icons) ->
-                            val selected = currentScreen == screen
-                            val (filledIcon, outlinedIcon) = icons
-                            val contentTint = if (selected) {
-                                colorScheme.primary
-                            } else {
-                                colorScheme.onSurfaceVariant.copy(alpha = 0.82f)
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 48.dp)
-                                    .clip(CircleShape)
-                                    .clickable { currentScreen = screen }
-                                    .testTag(if (screen == Screen.MAP) "nav_bottom_map" else "nav_bottom_groups"),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Row(
+                        Row(
+                            modifier = Modifier
+                                .adaptiveContentWidth()
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val navTabs = listOf(
+                                Triple(Screen.MAP, "Map", Icons.Default.Map to Icons.Outlined.OutlinedMap),
+                                Triple(Screen.GROUPS, "Devices", Icons.Default.Group to Icons.Outlined.OutlinedGroup)
+                            )
+                            navTabs.forEach { (screen, label, icons) ->
+                                val selected = currentScreen == screen
+                                val (filledIcon, outlinedIcon) = icons
+                                val contentTint = if (selected) {
+                                    colorScheme.primary
+                                } else {
+                                    colorScheme.onSurfaceVariant.copy(alpha = 0.82f)
+                                }
+                                Box(
                                     modifier = Modifier
-                                        .height(34.dp)
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
                                         .clip(CircleShape)
-                                        .background(
-                                            if (selected) colorScheme.primary.copy(alpha = 0.12f)
-                                            else Color.Transparent
-                                        )
-                                        .padding(horizontal = 18.dp),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically
+                                        .clickable { currentScreen = screen }
+                                        .testTag(if (screen == Screen.MAP) "nav_bottom_map" else "nav_bottom_groups"),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(
-                                        imageVector = if (selected) filledIcon else outlinedIcon,
-                                        contentDescription = if (screen == Screen.MAP) "Map" else "Devices and Tracking Groups",
-                                        tint = contentTint,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = label,
-                                        fontSize = 12.sp,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        letterSpacing = 0.02.sp,
-                                        color = contentTint,
-                                        maxLines = 1
-                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .height(36.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (selected) colorScheme.primary.copy(alpha = 0.12f)
+                                                else Color.Transparent
+                                            )
+                                            .padding(horizontal = 18.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = if (selected) filledIcon else outlinedIcon,
+                                            contentDescription = if (screen == Screen.MAP) "Map" else "Devices and Tracking Groups",
+                                            tint = contentTint,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = label,
+                                            fontSize = 12.sp,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            letterSpacing = 0.02.sp,
+                                            color = contentTint,
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -588,6 +596,7 @@ fun MainAppScreen(
                     shadowElevation = 10.dp,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
+                        .adaptiveContentWidth()
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 14.dp)
                         .testTag("find_alarm_banner")
@@ -660,7 +669,9 @@ fun MainAppScreen(
             ) {
                 Column(
                     modifier = Modifier
+                        .adaptiveContentWidth()
                         .fillMaxWidth()
+                        .align(Alignment.CenterHorizontally)
                         .verticalScroll(rememberScrollState())
                         .navigationBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 8.dp)
@@ -721,6 +732,7 @@ fun MainAppScreen(
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(16.dp))
                             .then(
                                 @OptIn(ExperimentalFoundationApi::class)

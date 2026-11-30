@@ -733,7 +733,7 @@ fun HistoryScreen(
                                 label = { Text("All (${sessions.size})", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
                                 shape = CircleShape,
                                 colors = chipColors,
-                                modifier = Modifier.heightIn(min = 44.dp)
+                                modifier = Modifier.heightIn(min = 48.dp)
                             )
                             FilterChip(
                                 selected = selectedModeFilter == TrackingMode.HIGH_ACCURACY,
@@ -743,7 +743,7 @@ fun HistoryScreen(
                                 label = { Text("GPS", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
                                 shape = CircleShape,
                                 colors = chipColors,
-                                modifier = Modifier.heightIn(min = 44.dp)
+                                modifier = Modifier.heightIn(min = 48.dp)
                             )
                             FilterChip(
                                 selected = selectedModeFilter == TrackingMode.BALANCED,
@@ -753,7 +753,7 @@ fun HistoryScreen(
                                 label = { Text("Balanced", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
                                 shape = CircleShape,
                                 colors = chipColors,
-                                modifier = Modifier.heightIn(min = 44.dp)
+                                modifier = Modifier.heightIn(min = 48.dp)
                             )
                             FilterChip(
                                 selected = selectedModeFilter == TrackingMode.POWER_SAVER,
@@ -763,7 +763,7 @@ fun HistoryScreen(
                                 label = { Text("Cell Only", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
                                 shape = CircleShape,
                                 colors = chipColors,
-                                modifier = Modifier.heightIn(min = 44.dp)
+                                modifier = Modifier.heightIn(min = 48.dp)
                             )
                         }
                     }

@@ -629,11 +629,13 @@ fun TopTurnManeuverBanner(
                             shape = CircleShape,
                             color = colorScheme.surface.copy(alpha = 0.72f),
                             modifier = Modifier
-                                .heightIn(min = 36.dp)
+                                .heightIn(min = 48.dp)
+                                .clip(CircleShape)
+                                .clickable { onExpandSteps() }
                                 .testTag("nav_banner_steps_pill")
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
