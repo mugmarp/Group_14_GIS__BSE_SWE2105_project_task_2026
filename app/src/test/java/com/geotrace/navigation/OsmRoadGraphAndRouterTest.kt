@@ -507,4 +507,189 @@ class OsmRoadGraphAndRouterTest {
             rightTurnAttempt.steps.any { it.streetName == "North St" }
         )
     }
+
+    @Test
+    fun router_handlesSameWayNoUTurnWithoutBlockingStraightThroughAndDirectionalMaxSpeed() {
+        // Single two-way road Way 800 ([1, 2, 3]) passing straight through intersection Node 2,
+        // with directional speeds (maxspeed:forward=70, maxspeed:backward=50) and no_u_turn (from=800, via=2, to=800)
+        val json = """
+        {
+          "elements": [
+            {"type":"node","id":1,"lat":0.0000,"lon":0.0000},
+            {"type":"node","id":2,"lat":0.0010,"lon":0.0000},
+            {"type":"node","id":3,"lat":0.0020,"lon":0.0000},
+            {"type":"node","id":4,"lat":0.0010,"lon":0.0010},
+
+            {
+              "type":"way",
+              "id":800,
+              "nodes":[1,2,3],
+              "tags":{"highway":"primary","name":"Spine Ave","maxspeed:forward":"70","maxspeed:backward":"50"}
+            },
+            {"type":"way","id":801,"nodes":[2,4],"tags":{"highway":"residential","name":"Side St"}},
+
+            {
+              "type":"relation",
+              "id":9001,
+              "tags":{"type":"restriction","restriction":"no_u_turn"},
+              "members":[
+                {"type":"way","ref":800,"role":"from"},
+                {"type":"node","ref":2,"role":"via"},
+                {"type":"way","ref":800,"role":"to"}
+              ]
+            }
+          ]
+        }
+        """.trimIndent()
+
+        val parsed = OsmRoadGraphCodec.parseOverpassHighwayJson(json)
+        assertEquals(1, parsed.turnRestrictions.size)
+        assertTrue(parsed.turnRestrictions[0].isUTurnOnly)
+
+        // Binary v3 roundtrip preserves isUTurnOnly + directional maxspeeds
+        val baos = ByteArrayOutputStream()
+        OsmRoadGraphCodec.writeBinary(parsed, baos)
+        val graph = OsmRoadGraphCodec.readBinary(ByteArrayInputStream(baos.toByteArray()))
+        assertTrue(graph.turnRestrictions.single().isUTurnOnly)
+
+        val viaIdx = graph.vertices.indexOfFirst { it.osmNodeId == 2L }
+        assertTrue(
+            "Continuing straight on same way 800 must NOT be blocked by no_u_turn",
+            graph.isTurnAllowed(800L, viaIdx, 800L, NavProfile.DRIVING, isReversal = false)
+        )
+        assertFalse(
+            "Physical U-turn reversal on same way 800 MUST be blocked by no_u_turn",
+            graph.isTurnAllowed(800L, viaIdx, 800L, NavProfile.DRIVING, isReversal = true)
+        )
+
+        // Straight route from Node 1 -> Node 3 succeeds directly along Spine Ave with forward speed 70 km/h
+        val northRoute = LocalOsmGraphRouter.route(
+            graph = graph,
+            originLat = 0.0001,
+            originLon = 0.0000,
+            destinationName = "North End",
+            destinationLat = 0.0019,
+            destinationLon = 0.0000,
+            profile = NavProfile.DRIVING,
+            includeAlternatives = false
+        ).getOrThrow().first()
+        assertTrue(northRoute.segmentSpeedLimitsKmh.all { it == 70 })
+
+        // Reverse direction uses maxspeed:backward = 50 km/h
+        val southRoute = LocalOsmGraphRouter.route(
+            graph = graph,
+            originLat = 0.0019,
+            originLon = 0.0000,
+            destinationName = "South End",
+            destinationLat = 0.0001,
+            destinationLon = 0.0000,
+            profile = NavProfile.DRIVING,
+            includeAlternatives = false
+        ).getOrThrow().first()
+        assertTrue(southRoute.segmentSpeedLimitsKmh.all { it == 50 })
+
+        // Verify VERSION_V2 backwards compatibility read (no trailing isUTurnOnly byte)
+        val v2Bytes = ByteArrayOutputStream().apply {
+            DataOutputStream(this).use { out ->
+                out.writeInt(0x47545244) // MAGIC
+                out.writeInt(2)          // VERSION_V2
+                out.writeInt(1)          // 1 vertex
+                out.writeInt(0)          // 0 strings
+                out.writeInt(0)          // 0 edges
+                out.writeInt(1)          // 1 restriction
+                out.writeLong(10L)
+                out.writeInt(0)
+                out.writeInt(0)
+                out.writeByte(OsmRoadFlags.ALL_PROFILES)
+                out.writeLong(100L)
+                out.writeInt(0)
+                out.writeLong(200L)
+                out.writeBoolean(false)
+                out.writeByte(OsmRoadFlags.CAR)
+            }
+        }.toByteArray()
+        val v2Graph = OsmRoadGraphCodec.readBinary(ByteArrayInputStream(v2Bytes))
+        assertEquals(1, v2Graph.turnRestrictions.size)
+        assertFalse(v2Graph.turnRestrictions[0].isUTurnOnly)
+    }
+
+    @Test
+    fun router_preventsOriginSnapHoppingPastBarrierWhenNearBollard() {
+        // Node 1 (0.0, 0.0) -> Node 2 (0.0, 0.0010, bollard) -> Node 3 (0.0, 0.0020)
+        // Origin at (0.0, 0.00095) is ~5.5m west (before) the bollard -> must NOT snap onto edge 2->3!
+        val json = """
+        {
+          "elements": [
+            {"type":"node","id":1,"lat":0.0000,"lon":0.0000},
+            {"type":"node","id":2,"lat":0.0000,"lon":0.0010,"tags":{"barrier":"bollard"}},
+            {"type":"node","id":3,"lat":0.0000,"lon":0.0020},
+            {"type":"node","id":4,"lat":0.0010,"lon":0.0010},
+
+            {"type":"way","id":301,"nodes":[1,2,3],"tags":{"highway":"residential","name":"Direct St"}},
+            {"type":"way","id":302,"nodes":[1,4,3],"tags":{"highway":"residential","name":"Bypass Rd"}}
+          ]
+        }
+        """.trimIndent()
+        val graph = OsmRoadGraphCodec.parseOverpassHighwayJson(json)
+        val carRoute = LocalOsmGraphRouter.route(
+            graph = graph,
+            originLat = 0.0000,
+            originLon = 0.00095,
+            destinationName = "East House",
+            destinationLat = 0.0000,
+            destinationLon = 0.0015,
+            profile = NavProfile.DRIVING,
+            includeAlternatives = false
+        ).getOrThrow().first()
+        assertTrue(
+            "Car 5m before bollard must double back via Bypass Rd rather than snapping past bollard",
+            carRoute.steps.any { it.streetName == "Bypass Rd" }
+        )
+    }
+
+    @Test
+    fun mergeGraphs_intersectsBarrierMasksAndRemapsTurnRestrictions() {
+        val packA = """
+        {
+          "elements": [
+            {"type":"node","id":1,"lat":0.0000,"lon":0.0000},
+            {"type":"node","id":2,"lat":0.0010,"lon":0.0000},
+            {"type":"node","id":3,"lat":0.0010,"lon":0.0010},
+            {"type":"way","id":10,"nodes":[1,2],"tags":{"highway":"primary","name":"A St"}},
+            {"type":"way","id":11,"nodes":[2,3],"tags":{"highway":"primary","name":"B St"}},
+            {
+              "type":"relation",
+              "id":50,
+              "tags":{"type":"restriction","restriction":"no_right_turn"},
+              "members":[
+                {"type":"way","ref":10,"role":"from"},
+                {"type":"node","ref":2,"role":"via"},
+                {"type":"way","ref":11,"role":"to"}
+              ]
+            }
+          ]
+        }
+        """.trimIndent()
+        val packB = """
+        {
+          "elements": [
+            {"type":"node","id":2,"lat":0.0010,"lon":0.0000,"tags":{"barrier":"bollard"}},
+            {"type":"node","id":4,"lat":0.0020,"lon":0.0000},
+            {"type":"way","id":12,"nodes":[2,4],"tags":{"highway":"primary","name":"C St"}}
+          ]
+        }
+        """.trimIndent()
+
+        val gA = OsmRoadGraphCodec.parseOverpassHighwayJson(packA)
+        val gB = OsmRoadGraphCodec.parseOverpassHighwayJson(packB)
+        val merged = OsmRoadGraphCodec.mergeGraphs(listOf(gA, gB))
+
+        val sharedVIdx = merged.vertices.indexOfFirst { it.osmNodeId == 2L }
+        assertTrue(sharedVIdx >= 0)
+        assertFalse("Barrier mask from packB must apply on merged vertex", merged.isVertexAllowed(sharedVIdx, NavProfile.DRIVING))
+        assertTrue("Bike remains allowed at bollard", merged.isVertexAllowed(sharedVIdx, NavProfile.CYCLING))
+        assertEquals(1, merged.turnRestrictions.size)
+        assertEquals(sharedVIdx, merged.turnRestrictions[0].viaVertex)
+        assertFalse(merged.isTurnAllowed(10L, sharedVIdx, 11L, NavProfile.DRIVING))
+    }
 }

@@ -482,5 +482,24 @@ class NavigationEngineAndParserTest {
         assertEquals(0.005, offRouteState.nearestRouteLon, 1e-4)
         assertEquals(180f, offRouteState.headingBackToRouteDegrees ?: 0f, 5f)
         assertEquals(null, offRouteState.currentSpeedLimitKmh)
+
+        // 5. Unnormalized bearing (-90 deg == 270 deg West against 90 deg Eastbound route) still suppresses snap cleanly
+        val unnormalizedEngine = NavigationEngine().apply { setRoute(route) }
+        val unnormalizedTick = unnormalizedEngine.onLocationUpdate(
+            LocationPoint(latitude = 0.00005, longitude = 0.005, accuracy = 5f, speed = 10f, bearing = -90f, sessionId = "nav"),
+            VoiceGuidanceMode.MUTED,
+            nowMs = 1_000L
+        )!!
+        assertFalse(unnormalizedTick.state.isSnappedToRoad)
+
+        // 6. Walking profile does not display automotive road speed limit HUD badge
+        val walkRoute = route.copy(id = "walk_route", profile = NavProfile.WALKING)
+        val walkEngine = NavigationEngine().apply { setRoute(walkRoute) }
+        val walkTick = walkEngine.onLocationUpdate(
+            LocationPoint(latitude = 0.0, longitude = 0.005, accuracy = 5f, speed = 1.4f, bearing = 90f, sessionId = "nav"),
+            VoiceGuidanceMode.MUTED,
+            nowMs = 1_000L
+        )!!
+        assertEquals(null, walkTick.state.currentSpeedLimitKmh)
     }
 }

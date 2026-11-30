@@ -31,7 +31,11 @@ class VoiceGuidanceManager(context: Context) {
     @Volatile
     private var activeUtteranceId: String? = null
     @Volatile
+    private var activeUtteranceIsAlert: Boolean = false
+    @Volatile
     private var pendingUtterance: String? = null
+    @Volatile
+    private var pendingUtteranceIsAlert: Boolean = false
     private val spokenKeys = HashSet<String>()
     private var activeFocusRequest: AudioFocusRequest? = null
 
@@ -47,6 +51,7 @@ class VoiceGuidanceManager(context: Context) {
                 tts = TextToSpeech(appContext) { status ->
                     if (status == TextToSpeech.SUCCESS) {
                         val queuedToSpeak: String?
+                        val queuedAlert: Boolean
                         synchronized(ttsLock) {
                             val instance = tts ?: return@TextToSpeech
                             val langRes = instance.setLanguage(Locale.getDefault())
@@ -59,12 +64,14 @@ class VoiceGuidanceManager(context: Context) {
                                 override fun onDone(utteranceId: String?) {
                                     if (utteranceId == null || utteranceId == activeUtteranceId) {
                                         activeUtteranceId = null
+                                        activeUtteranceIsAlert = false
                                         abandonAudioFocus()
                                     }
                                 }
                                 override fun onStop(utteranceId: String?, interrupted: Boolean) {
                                     if (utteranceId == null || utteranceId == activeUtteranceId) {
                                         activeUtteranceId = null
+                                        activeUtteranceIsAlert = false
                                         abandonAudioFocus()
                                     }
                                 }
@@ -72,16 +79,19 @@ class VoiceGuidanceManager(context: Context) {
                                 override fun onError(utteranceId: String?) {
                                     if (utteranceId == null || utteranceId == activeUtteranceId) {
                                         activeUtteranceId = null
+                                        activeUtteranceIsAlert = false
                                         abandonAudioFocus()
                                     }
                                 }
                             })
                             isReady = true
                             queuedToSpeak = pendingUtterance
+                            queuedAlert = pendingUtteranceIsAlert
                             pendingUtterance = null
+                            pendingUtteranceIsAlert = false
                         }
                         if (!queuedToSpeak.isNullOrBlank()) {
-                            speak(queuedToSpeak)
+                            speak(queuedToSpeak, isAlert = queuedAlert)
                         }
                     } else {
                         Log.w(TAG, "TextToSpeech init failed with status=$status")
@@ -101,6 +111,7 @@ class VoiceGuidanceManager(context: Context) {
                 spokenKeys.add("0_start")
             }
             pendingUtterance = null
+            pendingUtteranceIsAlert = false
         }
     }
 
@@ -179,32 +190,41 @@ class VoiceGuidanceManager(context: Context) {
     fun speakAlert(text: String, mode: VoiceGuidanceMode) {
         if (mode == VoiceGuidanceMode.MUTED) return
         ensureInitialized()
-        speak(text)
+        speak(text, isAlert = true)
     }
 
-    private fun speak(text: String) {
+    private fun speak(text: String, isAlert: Boolean = false) {
         if (text.isBlank()) return
         val engine: TextToSpeech
         val utteranceId: String
+        val queueMode: Int
         synchronized(ttsLock) {
             val current = tts
             if (!isReady || current == null) {
                 pendingUtterance = text
+                pendingUtteranceIsAlert = isAlert
                 return
             }
             engine = current
+            queueMode = if (!isAlert && activeUtteranceId != null && activeUtteranceIsAlert) {
+                TextToSpeech.QUEUE_ADD
+            } else {
+                TextToSpeech.QUEUE_FLUSH
+            }
             utteranceId = "nav_${utteranceSeq.incrementAndGet()}"
             activeUtteranceId = utteranceId
+            activeUtteranceIsAlert = isAlert || queueMode == TextToSpeech.QUEUE_ADD
         }
         try {
             requestAudioFocus()
             val params = Bundle().apply {
                 putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_MUSIC)
             }
-            engine.speak(text, TextToSpeech.QUEUE_FLUSH, params, utteranceId)
+            engine.speak(text, queueMode, params, utteranceId)
         } catch (e: Exception) {
             if (activeUtteranceId == utteranceId) {
                 activeUtteranceId = null
+                activeUtteranceIsAlert = false
             }
             abandonAudioFocus()
             Log.w(TAG, "TTS speak failed: ${e.message}")
@@ -245,7 +265,9 @@ class VoiceGuidanceManager(context: Context) {
     fun stopSpeaking() {
         synchronized(ttsLock) {
             pendingUtterance = null
+            pendingUtteranceIsAlert = false
             activeUtteranceId = null
+            activeUtteranceIsAlert = false
         }
         try {
             tts?.stop()
@@ -259,7 +281,9 @@ class VoiceGuidanceManager(context: Context) {
         synchronized(ttsLock) {
             isReady = false
             pendingUtterance = null
+            pendingUtteranceIsAlert = false
             activeUtteranceId = null
+            activeUtteranceIsAlert = false
             try {
                 tts?.shutdown()
             } catch (_: Exception) {

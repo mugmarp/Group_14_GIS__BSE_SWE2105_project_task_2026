@@ -562,6 +562,7 @@ fun TopTurnManeuverBanner(
                             text = when {
                                 navState.hasArrived -> "Arrived"
                                 navState.isRerouting -> "Rerouting..."
+                                navState.isOffRoute && navState.headingBackToRouteDegrees != null -> "Off route"
                                 navState.isOffRoute -> "Off route (${navState.crossTrackDistanceMeters.toInt()}m)"
                                 else -> formatNavDistance(navState.distanceToNextTurnMeters)
                             },
@@ -707,7 +708,8 @@ fun SpeedLimitHudBadge(
     val limitUnitLabel = if (useMph) "mph" else "km/h"
     val currentKmh = currentSpeedMps * 3.6f
     val isOverspeed = currentKmh > (limitKmh + 3f)
-    val liveConvertedSpeed = currentSpeedMps * speedUnit.multiplier
+    val badgeSpeedUnit = if (useMph) SpeedUnit.MPH else SpeedUnit.KMH
+    val liveConvertedSpeed = currentSpeedMps * badgeSpeedUnit.multiplier
 
     Row(
         modifier = modifier.testTag("nav_speed_limit_badge"),
@@ -773,7 +775,7 @@ fun SpeedLimitHudBadge(
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
-                        text = "${liveConvertedSpeed.roundToInt()} ${speedUnit.label}",
+                        text = "${liveConvertedSpeed.roundToInt()} ${badgeSpeedUnit.label}",
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontFamily = JetBrainsMonoFontFamily,
                             fontWeight = FontWeight.ExtraBold,
@@ -792,7 +794,7 @@ fun SpeedLimitHudBadge(
                 border = BorderStroke(1.dp, colorScheme.outlineVariant)
             ) {
                 Text(
-                    text = "${liveConvertedSpeed.roundToInt()} ${speedUnit.label}",
+                    text = "${liveConvertedSpeed.roundToInt()} ${badgeSpeedUnit.label}",
                     style = MaterialTheme.typography.labelMedium.copy(
                         fontFamily = JetBrainsMonoFontFamily,
                         fontWeight = FontWeight.Bold,

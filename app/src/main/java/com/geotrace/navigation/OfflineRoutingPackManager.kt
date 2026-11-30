@@ -169,6 +169,7 @@ class OfflineRoutingPackManager(
 
             val subGraphs = mutableListOf<OsmRoadGraphData>()
             var anySuccess = false
+            var failedWindows = 0
             for (win in queryWindows) {
                 coroutineContext.ensureActive()
                 val antimeridianParts = OfflineMapManager.splitBoxAtAntimeridian(win)
@@ -188,7 +189,7 @@ class OfflineRoutingPackManager(
                         .ways out body;
                         (
                           node(w.ways)["barrier"];
-                          relation(bw.ways)["type"="restriction"];
+                          relation(bw.ways)["type"~"^restriction(:|$)"];
                         );
                         out body;
                         .ways >;
@@ -202,6 +203,8 @@ class OfflineRoutingPackManager(
                         if (!parsed.isEmpty) {
                             subGraphs.add(parsed)
                         }
+                    } else {
+                        failedWindows++
                     }
                 }
             }
@@ -250,7 +253,11 @@ class OfflineRoutingPackManager(
             }
             invalidateGraphCache()
             _totalPacksSizeMb.value = computeTotalSizeMbSync()
-            _statusMessage.value = "Offline road pack ready for '${region.name}' (${merged.edges.size} road segments)"
+            _statusMessage.value = if (failedWindows > 0) {
+                "Partial offline road pack for '${region.name}' (${merged.edges.size} segments; $failedWindows tile(s) failed)"
+            } else {
+                "Offline road pack ready for '${region.name}' (${merged.edges.size} road segments)"
+            }
             true
         } catch (e: CancellationException) {
             _statusMessage.value = "Road pack download cancelled for '${region.name}'."

@@ -85,7 +85,8 @@ data class TurnRestriction(
     val viaVertex: Int,
     val toWayOsmId: Long,
     val isOnly: Boolean,
-    val blockedProfileMask: Int
+    val blockedProfileMask: Int,
+    val isUTurnOnly: Boolean = false
 )
 
 class OsmRoadGraphData(
@@ -120,16 +121,27 @@ class OsmRoadGraphData(
         return (v.allowedProfileMask and OsmRoadFlags.maskForProfile(profile)) != 0
     }
 
-    fun isTurnAllowed(fromWayOsmId: Long, viaVertex: Int, toWayOsmId: Long, profile: NavProfile): Boolean {
+    fun isTurnAllowed(
+        fromWayOsmId: Long,
+        viaVertex: Int,
+        toWayOsmId: Long,
+        profile: NavProfile,
+        isReversal: Boolean = false
+    ): Boolean {
         val list = restrictionsByVia[viaVertex] ?: return true
         val pMask = OsmRoadFlags.maskForProfile(profile)
         for (r in list) {
             if ((r.blockedProfileMask and pMask) == 0) continue
             if (r.fromWayOsmId != fromWayOsmId) continue
-            if (r.isOnly) {
-                if (r.toWayOsmId != toWayOsmId) return false
+            val matchesTarget = if (r.isUTurnOnly && r.fromWayOsmId == r.toWayOsmId) {
+                r.toWayOsmId == toWayOsmId && isReversal
             } else {
-                if (r.toWayOsmId == toWayOsmId) return false
+                r.toWayOsmId == toWayOsmId
+            }
+            if (r.isOnly) {
+                if (!matchesTarget) return false
+            } else {
+                if (matchesTarget) return false
             }
         }
         return true
@@ -142,7 +154,8 @@ object OsmRoadGraphCodec {
 
     private const val MAGIC = 0x47545244 // "GTRD"
     private const val VERSION_V1 = 1
-    private const val VERSION = 2
+    private const val VERSION_V2 = 2
+    private const val VERSION = 3
     private const val COORD_SCALE = 10_000_000.0
 
     fun parseOverpassHighwayJson(rawJson: String): OsmRoadGraphData {
@@ -250,7 +263,8 @@ object OsmRoadGraphCodec {
             val viaNodeOsmId: Long,
             val toWayId: Long,
             val isOnly: Boolean,
-            val blockedProfileMask: Int
+            val blockedProfileMask: Int,
+            val isUTurnOnly: Boolean
         )
 
         val rawTurnRestrictions = ArrayList<RawTurnRestriction>()
@@ -258,7 +272,7 @@ object OsmRoadGraphCodec {
         for (rel in rawRelations) {
             val parsedRel = parseTurnRestrictionRelation(rel)
             for (r in parsedRel) {
-                rawTurnRestrictions.add(RawTurnRestriction(r.first, r.second, r.third, r.fourth, r.fifth))
+                rawTurnRestrictions.add(RawTurnRestriction(r.first, r.second, r.third, r.fourth, r.fifth, r.sixth))
                 restrictedViaNodeIds.add(r.second)
             }
         }
@@ -291,7 +305,9 @@ object OsmRoadGraphCodec {
             if (fwdFlags == 0 && revFlags == 0) continue
 
             val streetName = extractStreetName(way.tags)
-            val maxSpeedKmh = parseMaxSpeedKmh(way.tags)
+            val baseMaxSpeedKmh = parseMaxSpeedKmh(way.tags)
+            val fwdMaxSpeedKmh = parseMaxSpeedKmh(way.tags, "maxspeed:forward").takeIf { it > 0 } ?: baseMaxSpeedKmh
+            val revMaxSpeedKmh = parseMaxSpeedKmh(way.tags, "maxspeed:backward").takeIf { it > 0 } ?: baseMaxSpeedKmh
             val ids = way.nodeIds
 
             var segStartIdx = 0
@@ -328,7 +344,7 @@ object OsmRoadGraphCodec {
                                 wayOsmId = way.wayId,
                                 streetName = streetName,
                                 roadClass = roadClass,
-                                maxSpeedKmh = maxSpeedKmh,
+                                maxSpeedKmh = fwdMaxSpeedKmh,
                                 distanceMeters = distM,
                                 flags = fwdFlags,
                                 interiorLats = intLats,
@@ -344,7 +360,7 @@ object OsmRoadGraphCodec {
                                 wayOsmId = way.wayId,
                                 streetName = streetName,
                                 roadClass = roadClass,
-                                maxSpeedKmh = maxSpeedKmh,
+                                maxSpeedKmh = revMaxSpeedKmh,
                                 distanceMeters = distM,
                                 flags = revFlags,
                                 interiorLats = intLats.reversedArray(),
@@ -366,7 +382,8 @@ object OsmRoadGraphCodec {
                     viaVertex = viaVertex,
                     toWayOsmId = rawR.toWayId,
                     isOnly = rawR.isOnly,
-                    blockedProfileMask = rawR.blockedProfileMask
+                    blockedProfileMask = rawR.blockedProfileMask,
+                    isUTurnOnly = rawR.isUTurnOnly
                 )
             )
         }
@@ -433,6 +450,7 @@ object OsmRoadGraphCodec {
                 out.writeLong(r.toWayOsmId)
                 out.writeBoolean(r.isOnly)
                 out.writeByte(r.blockedProfileMask and 0xFF)
+                out.writeBoolean(r.isUTurnOnly)
             }
             out.flush()
         }
@@ -443,19 +461,21 @@ object OsmRoadGraphCodec {
             val magic = input.readInt()
             require(magic == MAGIC) { "Invalid .gtroad file header" }
             val version = input.readInt()
-            require(version == VERSION_V1 || version == VERSION) { "Unsupported .gtroad version $version" }
+            require(version == VERSION_V1 || version == VERSION_V2 || version == VERSION) {
+                "Unsupported .gtroad version $version"
+            }
 
             val vertexCount = input.readInt()
             val stringCount = input.readInt()
             val edgeCount = input.readInt()
-            val restrictionCount = if (version >= VERSION) input.readInt() else 0
+            val restrictionCount = if (version >= VERSION_V2) input.readInt() else 0
 
             val vertices = ArrayList<RoadVertex>(vertexCount)
             for (i in 0 until vertexCount) {
                 val osmId = input.readLong()
                 val lat = input.readInt() / COORD_SCALE
                 val lon = input.readInt() / COORD_SCALE
-                val allowedMask = if (version >= VERSION) input.readUnsignedByte() else OsmRoadFlags.ALL_PROFILES
+                val allowedMask = if (version >= VERSION_V2) input.readUnsignedByte() else OsmRoadFlags.ALL_PROFILES
                 vertices.add(RoadVertex(osmId, lat, lon, allowedMask))
             }
 
@@ -511,8 +531,9 @@ object OsmRoadGraphCodec {
                 val toWay = input.readLong()
                 val isOnly = input.readBoolean()
                 val mask = input.readUnsignedByte()
+                val isUTurnOnly = if (version >= VERSION) input.readBoolean() else false
                 if (viaV in vertices.indices) {
-                    restrictions.add(TurnRestriction(fromWay, viaV, toWay, isOnly, mask))
+                    restrictions.add(TurnRestriction(fromWay, viaV, toWay, isOnly, mask, isUTurnOnly))
                 }
             }
             return OsmRoadGraphData(vertices, edges, restrictions)
@@ -696,8 +717,8 @@ object OsmRoadGraphCodec {
         return ""
     }
 
-    private fun parseMaxSpeedKmh(tags: JSONObject): Int {
-        val raw = tags.optString("maxspeed", "").trim().lowercase(Locale.US)
+    private fun parseMaxSpeedKmh(tags: JSONObject, key: String = "maxspeed"): Int {
+        val raw = tags.optString(key, "").trim().lowercase(Locale.US)
         if (raw.isBlank()) return 0
         val digits = Regex("""\d+""").find(raw)?.value?.toIntOrNull() ?: return 0
         val kmh = if (raw.contains("mph")) (digits * 1.60934).roundToInt() else digits
@@ -806,15 +827,16 @@ object OsmRoadGraphCodec {
         return mask
     }
 
-    private data class ParsedTuple5(
+    private data class ParsedTuple6(
         val first: Long,
         val second: Long,
         val third: Long,
         val fourth: Boolean,
-        val fifth: Int
+        val fifth: Int,
+        val sixth: Boolean
     )
 
-    private fun parseTurnRestrictionRelation(rel: JSONObject): List<ParsedTuple5> {
+    private fun parseTurnRestrictionRelation(rel: JSONObject): List<ParsedTuple6> {
         val tags = rel.optJSONObject("tags") ?: return emptyList()
         val members = rel.optJSONArray("members") ?: return emptyList()
 
@@ -867,16 +889,17 @@ object OsmRoadGraphCodec {
 
         if (candidates.isEmpty()) return emptyList()
 
-        val out = ArrayList<ParsedTuple5>()
+        val out = ArrayList<ParsedTuple6>()
         for ((rVal, mask) in candidates) {
             val isOnly = when {
                 rVal in setOf("only_left_turn", "only_right_turn", "only_straight_on", "only_u_turn") -> true
                 rVal in setOf("no_left_turn", "no_right_turn", "no_straight_on", "no_u_turn", "no_entry", "no_exit") -> false
                 else -> continue
             }
+            val isUTurnOnly = rVal == "no_u_turn" || rVal == "only_u_turn"
             for (fw in fromWays) {
                 for (tw in toWays) {
-                    out.add(ParsedTuple5(fw, viaOsmId, tw, isOnly, mask))
+                    out.add(ParsedTuple6(fw, viaOsmId, tw, isOnly, mask, isUTurnOnly))
                 }
             }
         }
@@ -944,8 +967,8 @@ object LocalOsmGraphRouter {
 
         val primarySegments = solveSingleRoute(
             graph = graph,
-            originSnaps = originSnaps,
-            destSnaps = destSnaps,
+            rawOriginSnaps = originSnaps,
+            rawDestSnaps = destSnaps,
             destLat = destinationLat,
             destLon = destinationLon,
             profile = profile,
@@ -972,8 +995,8 @@ object LocalOsmGraphRouter {
             val primaryEdgeSet = primarySegments.map { it.edgeIdx }.toSet()
             val altSegments = solveSingleRoute(
                 graph = graph,
-                originSnaps = originSnaps,
-                destSnaps = destSnaps,
+                rawOriginSnaps = originSnaps,
+                rawDestSnaps = destSnaps,
                 destLat = destinationLat,
                 destLon = destinationLon,
                 profile = profile,
@@ -1006,13 +1029,33 @@ object LocalOsmGraphRouter {
 
     private fun solveSingleRoute(
         graph: OsmRoadGraphData,
-        originSnaps: List<EdgeProjection>,
-        destSnaps: List<EdgeProjection>,
+        rawOriginSnaps: List<EdgeProjection>,
+        rawDestSnaps: List<EdgeProjection>,
         destLat: Double,
         destLon: Double,
         profile: NavProfile,
         penalizedEdgeIndices: Set<Int>
     ): List<PathSegment>? {
+        val bestOriginDist = rawOriginSnaps.minOf { it.distToRoadMeters }
+        val originSnaps = rawOriginSnaps.filter { snap ->
+            if (rawOriginSnaps.size <= 1) return@filter true
+            val e = graph.edges[snap.edgeIdx]
+            val clampedToBlockedStart = snap.distFromStartMeters < 0.25 &&
+                (!graph.isVertexAllowed(e.fromVertex, profile) || bestOriginDist <= 8.0) &&
+                snap.distToRoadMeters > bestOriginDist + 1.5
+            !clampedToBlockedStart
+        }.ifEmpty { rawOriginSnaps }
+
+        val bestDestDist = rawDestSnaps.minOf { it.distToRoadMeters }
+        val destSnaps = rawDestSnaps.filter { snap ->
+            if (rawDestSnaps.size <= 1) return@filter true
+            val e = graph.edges[snap.edgeIdx]
+            val clampedToBlockedEnd = snap.distToEndMeters < 0.25 &&
+                (!graph.isVertexAllowed(e.toVertex, profile) || bestDestDist <= 8.0) &&
+                snap.distToRoadMeters > bestDestDist + 1.5
+            !clampedToBlockedEnd
+        }.ifEmpty { rawDestSnaps }
+
         var bestTotalSec = Double.POSITIVE_INFINITY
         var bestDirect: PathSegment? = null
 
@@ -1098,12 +1141,13 @@ object LocalOsmGraphRouter {
             // Check destination exit snaps starting at u
             destByFromVertex[u]?.forEach { dSnap ->
                 val destEdge = graph.edges[dSnap.edgeIdx]
-                if (graph.isTurnAllowed(curEdge.wayOsmId, u, destEdge.wayOsmId, profile)) {
+                val isRevToDest = destEdge.toVertex == curEdge.fromVertex && destEdge.wayOsmId == curEdge.wayOsmId
+                if (graph.isTurnAllowed(curEdge.wayOsmId, u, destEdge.wayOsmId, profile, isReversal = isRevToDest)) {
                     val endDist = dSnap.distFromStartMeters.coerceAtLeast(0.5)
                     var endCost = (endDist / effectiveSpeedMps(profile, destEdge.roadClass, destEdge.maxSpeedKmh, destEdge.flags)) *
                         (if (dSnap.edgeIdx in penalizedEdgeIndices) 1.95 else 1.0) +
                         snapPenaltySeconds(dSnap.distToRoadMeters)
-                    if (destEdge.toVertex == curEdge.fromVertex && destEdge.wayOsmId == curEdge.wayOsmId) {
+                    if (isRevToDest) {
                         endCost += 6.0
                     }
                     val candidateTotal = bestG[curEdgeIdx] + endCost
@@ -1121,7 +1165,8 @@ object LocalOsmGraphRouter {
                 if (closed[nextEdgeIdx]) continue
                 val nextEdge = graph.edges[nextEdgeIdx]
                 if (!nextEdge.allows(profile)) continue
-                if (!graph.isTurnAllowed(curEdge.wayOsmId, u, nextEdge.wayOsmId, profile)) continue
+                val isRev = nextEdge.toVertex == curEdge.fromVertex && nextEdge.wayOsmId == curEdge.wayOsmId
+                if (!graph.isTurnAllowed(curEdge.wayOsmId, u, nextEdge.wayOsmId, profile, isReversal = isRev)) continue
 
                 var stepSec = nextEdge.distanceMeters.toDouble() /
                     effectiveSpeedMps(profile, nextEdge.roadClass, nextEdge.maxSpeedKmh, nextEdge.flags)

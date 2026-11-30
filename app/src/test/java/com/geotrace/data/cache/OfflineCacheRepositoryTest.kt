@@ -2,6 +2,11 @@ package com.geotrace.data.cache
 
 import com.geotrace.model.CellTowerInfo
 import com.geotrace.model.LocationPoint
+import com.geotrace.navigation.NavManeuverType
+import com.geotrace.navigation.NavProfile
+import com.geotrace.navigation.NavRoute
+import com.geotrace.navigation.NavRouteSource
+import com.geotrace.navigation.NavStep
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -302,5 +307,73 @@ class OfflineCacheRepositoryTest {
         )
         assertEquals(1, fixDao.getFixCount())
         assertEquals("gps", repository.getLatestCachedLocationSnapshot()?.provider)
+    }
+
+    @Test
+    fun saveCachedNavRoute_roundTripsSpeedLimitsAndRoundaboutExits() = runBlocking {
+        val navDao = object : NavRouteCacheDao {
+            private val rows = linkedMapOf<String, CachedNavRouteEntity>()
+            private val flow = MutableStateFlow<List<CachedNavRouteEntity>>(emptyList())
+
+            private fun publish() {
+                flow.value = rows.values.sortedByDescending { it.updatedAtMs }
+            }
+
+            override suspend fun getActiveRoute(): CachedNavRouteEntity? =
+                rows.values.filter { it.isActive }.maxByOrNull { it.updatedAtMs }
+
+            override fun observeRecentRoutes(limit: Int): Flow<List<CachedNavRouteEntity>> =
+                flow.map { it.take(limit) }
+
+            override suspend fun getRecentRoutes(limit: Int): List<CachedNavRouteEntity> =
+                flow.value.take(limit)
+
+            override suspend fun upsertRoute(entity: CachedNavRouteEntity) {
+                rows[entity.id] = entity
+                publish()
+            }
+
+            override suspend fun clearActiveFlags() {
+                rows.replaceAll { _, v -> if (v.isActive) v.copy(isActive = false) else v }
+                publish()
+            }
+
+            override suspend fun pruneOldestRoutes(maxKeep: Int) {}
+
+            override suspend fun clearAll() {
+                rows.clear()
+                publish()
+            }
+        }
+        val repoWithNav = OfflineCacheRepository(cellDao, observedDao, fixDao, navRouteDao = navDao)
+        val route = NavRoute(
+            id = "rt_roundabout_speed",
+            profile = NavProfile.DRIVING,
+            originLat = 0.0,
+            originLon = 0.0,
+            destinationName = "Plaza",
+            destinationLat = 0.002,
+            destinationLon = 0.002,
+            points = listOf(
+                LocationPoint(latitude = 0.0, longitude = 0.0, accuracy = 5f, sessionId = "rt_roundabout_speed"),
+                LocationPoint(latitude = 0.001, longitude = 0.001, accuracy = 5f, sessionId = "rt_roundabout_speed"),
+                LocationPoint(latitude = 0.002, longitude = 0.002, accuracy = 5f, sessionId = "rt_roundabout_speed")
+            ),
+            steps = listOf(
+                NavStep(0, NavManeuverType.ROUNDABOUT_ENTER, "At roundabout, take 2nd exit onto Ring Rd", "Take 2nd exit", "Ring Rd", 150.0, 12.0, 0, 1, roundaboutExit = 2, maxSpeedKmh = 50),
+                NavStep(1, NavManeuverType.ARRIVE, "Arrive at Plaza", "Arrived", "Plaza", 0.0, 0.0, 2, 2, maxSpeedKmh = 0)
+            ),
+            totalDistanceMeters = 300.0,
+            totalDurationSeconds = 24.0,
+            source = NavRouteSource.OFFLINE_OSM_GRAPH,
+            segmentSpeedLimitsKmh = listOf(50, 70)
+        )
+
+        repoWithNav.saveNavRoute(route, isActive = true)
+        val restored = repoWithNav.getActiveNavRoute()
+        assertNotNull(restored)
+        assertEquals(listOf(50, 70), restored!!.segmentSpeedLimitsKmh)
+        assertEquals(2, restored.steps[0].roundaboutExit)
+        assertEquals(50, restored.steps[0].maxSpeedKmh)
     }
 }

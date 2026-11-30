@@ -1580,8 +1580,10 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 voiceMode = _voiceGuidanceMode.value,
                 nearestRouteLat = fallbackLat,
                 nearestRouteLon = fallbackLon,
-                currentSpeedLimitKmh = chosenRoute.segmentSpeedLimitsKmh.firstOrNull()?.takeIf { it > 0 }
-                    ?: firstStep?.maxSpeedKmh?.takeIf { it > 0 }
+                currentSpeedLimitKmh = if (chosenRoute.profile == NavProfile.DRIVING || chosenRoute.profile == NavProfile.MOTORCYCLE) {
+                    chosenRoute.segmentSpeedLimitsKmh.firstOrNull()?.takeIf { it > 0 }
+                        ?: firstStep?.maxSpeedKmh?.takeIf { it > 0 }
+                } else null
             )
         }
 

@@ -232,7 +232,8 @@ class NavigationEngine {
             }
         }
 
-        val bearingDeltaDeg = abs(((chosenMatch.segmentBearingDeg - location.bearing + 540f) % 360f) - 180f)
+        val rawDelta = ((chosenMatch.segmentBearingDeg - location.bearing) % 360f + 540f) % 360f - 180f
+        val bearingDeltaDeg = abs(rawDelta)
         val isOppositeDirection = hasMovingBearing && bearingDeltaDeg > 120f
         val isSnapped = chosenMatch.distanceMeters <= SNAP_TOLERANCE_METERS &&
             !isOffRouteLatched &&
@@ -245,7 +246,8 @@ class NavigationEngine {
             else -> chosenMatch.segmentBearingDeg
         }
 
-        val currentSpeedLimit = if (!isOffRouteLatched && chosenMatch.distanceMeters <= OFF_ROUTE_ENTER_METERS) {
+        val isMotorized = route.profile == NavProfile.DRIVING || route.profile == NavProfile.MOTORCYCLE
+        val currentSpeedLimit = if (isMotorized && !isOffRouteLatched && chosenMatch.distanceMeters <= OFF_ROUTE_ENTER_METERS) {
             route.segmentSpeedLimitsKmh.getOrNull(chosenMatch.segIndex)?.takeIf { it > 0 }
                 ?: currentStep?.maxSpeedKmh?.takeIf { it > 0 }
         } else {
