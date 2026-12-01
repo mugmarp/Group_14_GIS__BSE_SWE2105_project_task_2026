@@ -59,6 +59,26 @@ class EsriPlaceholderTileFilterTest {
     }
 
     @Test
+    fun detectsSemiTransparentGrayReferencePlaceholderTile() {
+        val semiGrayBg = 0xA0D4D4D4.toInt()
+        val semiDarkText = 0xB06A6A6A.toInt()
+        val detected = EsriPlaceholderDetector.isEsriPlaceholderPixels(256, 256) { x, y ->
+            if (x in 68..188 && y in 120..136 && (x + y) % 2 == 0) semiDarkText else semiGrayBg
+        }
+        assertTrue(detected)
+    }
+
+    @Test
+    fun detectsThinTwoPixelPlaceholderTextBetweenCoarseGridLines() {
+        val bg = 0xFFE0E0E0.toInt()
+        val text = 0xFF707070.toInt()
+        val detected = EsriPlaceholderDetector.isEsriPlaceholderPixels(256, 256) { x, y ->
+            if (x in 80..176 && y in 126..127) text else bg
+        }
+        assertTrue(detected)
+    }
+
+    @Test
     fun shouldInspectTile_onlyTargetsEsriSourcesAtHighZoom() {
         val lowZoomEsri = MapTileIndex.getTileIndex(10, 500, 500)
         val highZoomEsri = MapTileIndex.getTileIndex(18, 150000, 130000)

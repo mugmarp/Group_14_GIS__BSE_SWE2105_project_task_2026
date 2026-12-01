@@ -140,6 +140,8 @@ object EsriPlaceholderDetector {
         var sumR = 0
         var sumG = 0
         var sumB = 0
+        var minA = 255
+        var maxA = 0
         var minR = 255
         var maxR = 0
         var minG = 255
@@ -152,20 +154,23 @@ object EsriPlaceholderDetector {
         while (i < borderCoords.size) {
             val px = pixelAt(borderCoords[i], borderCoords[i + 1])
             val a = (px ushr 24) and 0xFF
-            if (a < 240) return false
+            // Skip transparent PNG tiles (e.g., empty EsriReferenceLabels tiles); catch opaque & semi-transparent gray
+            if (a < 64) return false
 
             val r = (px ushr 16) and 0xFF
             val g = (px ushr 8) and 0xFF
             val b = px and 0xFF
 
             // Must be neutral light gray (excludes dark ocean, forest, soil, saturated roofs)
-            if (r !in 180..245 || g !in 180..245 || b !in 180..245) return false
+            if (r !in 175..248 || g !in 175..248 || b !in 175..248) return false
             val chroma = max(r, max(g, b)) - min(r, min(g, b))
-            if (chroma > 10) return false
+            if (chroma > 12) return false
 
             sumR += r
             sumG += g
             sumB += b
+            if (a < minA) minA = a
+            if (a > maxA) maxA = a
             if (r < minR) minR = r
             if (r > maxR) maxR = r
             if (g < minG) minG = g
@@ -175,7 +180,7 @@ object EsriPlaceholderDetector {
             i += 2
         }
 
-        if ((maxR - minR) > 10 || (maxG - minG) > 10 || (maxB - minB) > 10) {
+        if ((maxA - minA) > 16 || (maxR - minR) > 12 || (maxG - minG) > 12 || (maxB - minB) > 12) {
             return false
         }
 
@@ -199,7 +204,7 @@ object EsriPlaceholderDetector {
             for (gx in 0 until gridSteps) {
                 val x = left + ((right - left) * gx) / (gridSteps - 1)
                 val px = pixelAt(x, y)
-                if (((px ushr 24) and 0xFF) < 235) return false
+                if (((px ushr 24) and 0xFF) < 60) return false
 
                 val r = (px ushr 16) and 0xFF
                 val g = (px ushr 8) and 0xFF
@@ -219,10 +224,38 @@ object EsriPlaceholderDetector {
             }
         }
 
-        // >= 95% neutral grayscale, >= 70% matching flat border gray, and either centered dark text or completely blank gray
+        // Dense center-band scan so thin 1-2px placeholder text strokes cannot slip between 16px grid lines
+        if (darkerTextCount < 2) {
+            val bandTop = (height * 38) / 100
+            val bandBottom = (height * 62) / 100
+            val bandLeft = (width * 18) / 100
+            val bandRight = (width * 82) / 100
+            var y = bandTop
+            while (y <= bandBottom && darkerTextCount < 2) {
+                var x = bandLeft
+                while (x <= bandRight) {
+                    val px = pixelAt(x, y)
+                    if (((px ushr 24) and 0xFF) >= 60) {
+                        val r = (px ushr 16) and 0xFF
+                        val g = (px ushr 8) and 0xFF
+                        val b = px and 0xFF
+                        val chroma = max(r, max(g, b)) - min(r, min(g, b))
+                        val luma = (r + g + b) / 3
+                        if (chroma <= 20 && luma <= bgLuma - 18) {
+                            darkerTextCount++
+                            if (darkerTextCount >= 2) break
+                        }
+                    }
+                    x += 4
+                }
+                y += 3
+            }
+        }
+
+        // >= 95% neutral grayscale, >= 70% matching flat border gray, and either centered dark text or >= 92% flat gray
         val isMostlyGrayscale = achromaticCount >= (totalGrid * 95) / 100
         val isMostlyFlatBg = matchingBgCount >= (totalGrid * 70) / 100
-        val hasTextOrBlank = darkerTextCount >= 2 || matchingBgCount >= (totalGrid * 97) / 100
+        val hasTextOrBlank = darkerTextCount >= 2 || matchingBgCount >= (totalGrid * 92) / 100
         return isMostlyGrayscale && isMostlyFlatBg && hasTextOrBlank
     }
 }
@@ -249,7 +282,19 @@ class FilteringSqlTileWriter(
         }
 
         val bytes = try {
-            pStream.readBytes()
+            val out = java.io.ByteArrayOutputStream(8192)
+            val buf = ByteArray(8192)
+            var total = 0
+            while (true) {
+                val n = pStream.read(buf)
+                if (n <= 0) break
+                total += n
+                if (total > 512 * 1024) {
+                    return false
+                }
+                out.write(buf, 0, n)
+            }
+            out.toByteArray()
         } catch (_: Exception) {
             return false
         }
