@@ -119,6 +119,8 @@ import com.geotrace.service.rememberCompassReading
 import com.geotrace.service.shortestAngleDeltaDegrees
 import com.geotrace.ui.theme.JetBrainsMonoFontFamily
 import com.geotrace.ui.theme.LocalCustomColors
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.runtime.rememberUpdatedState
 import org.osmdroid.events.MapEventsReceiver
 import org.osmdroid.events.MapListener
@@ -127,6 +129,7 @@ import org.osmdroid.events.ZoomEvent
 import org.osmdroid.tileprovider.MapTileProviderBasic
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
+import org.osmdroid.util.MapTileIndex
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.FolderOverlay
 import org.osmdroid.views.overlay.MapEventsOverlay
@@ -135,6 +138,7 @@ import org.osmdroid.views.overlay.Overlay
 import org.osmdroid.views.overlay.Polygon
 import org.osmdroid.views.overlay.Polyline
 import org.osmdroid.views.overlay.TilesOverlay
+import java.util.Collections
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -670,9 +674,70 @@ fun MapViewComposable(
     val avatarDrawableCache = remember { mutableMapOf<String, android.graphics.drawable.Drawable>() }
     val waypointDrawableCache = remember { mutableMapOf<Int, android.graphics.drawable.Drawable>() }
 
+    val tilePrefetchHandler = remember { Handler(Looper.getMainLooper()) }
+    val prefetchedParentKeys = remember {
+        Collections.synchronizedSet(
+            Collections.newSetFromMap(
+                object : LinkedHashMap<String, Boolean>(128, 0.75f, true) {
+                    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?): Boolean {
+                        return size > 1024
+                    }
+                }
+            )
+        )
+    }
+    fun scheduleParentTilePrefetch(
+        providerProvider: () -> MapTileProviderBasic?,
+        sourceName: String,
+        rejectedTileIndex: Long
+    ) {
+        val z = MapTileIndex.getZoom(rejectedTileIndex)
+        if (z <= 14) return
+        val parentIndex = MapTileIndex.getTileIndex(
+            z - 1,
+            MapTileIndex.getX(rejectedTileIndex) ushr 1,
+            MapTileIndex.getY(rejectedTileIndex) ushr 1
+        )
+        if (!prefetchedParentKeys.add("$sourceName:$parentIndex")) return
+        tilePrefetchHandler.post {
+            val provider = providerProvider() ?: return@post
+            provider.getMapTile(parentIndex)
+            mapViewRef?.invalidate()
+        }
+    }
+
+    // Filtered tile provider for basemap (rejects & avoids caching Esri "Map data not yet available" tiles)
+    val baseTileProviderHolder = remember { arrayOfNulls<MapTileProviderBasic>(1) }
+    val baseTileWriter = remember(context) {
+        FilteringSqlTileWriter { source, tileIndex ->
+            scheduleParentTilePrefetch({ baseTileProviderHolder[0] }, source.name(), tileIndex)
+        }
+    }
+    val baseTileProvider = remember(context, baseTileWriter) {
+        MapTileProviderBasic(
+            context.applicationContext,
+            MapTileSources.baseTileSourceFor(settings.mapTileType),
+            baseTileWriter
+        ).also {
+            baseTileProviderHolder[0] = it
+        }
+    }
+
     // Transparent street/place labels overlay for Satellite Hybrid mode
-    val hybridLabelsProvider = remember(context) {
-        MapTileProviderBasic(context.applicationContext, MapTileSources.hybridLabelsOverlay)
+    val hybridLabelsProviderHolder = remember { arrayOfNulls<MapTileProviderBasic>(1) }
+    val hybridLabelsWriter = remember(context) {
+        FilteringSqlTileWriter { source, tileIndex ->
+            scheduleParentTilePrefetch({ hybridLabelsProviderHolder[0] }, source.name(), tileIndex)
+        }
+    }
+    val hybridLabelsProvider = remember(context, hybridLabelsWriter) {
+        MapTileProviderBasic(
+            context.applicationContext,
+            MapTileSources.hybridLabelsOverlay,
+            hybridLabelsWriter
+        ).also {
+            hybridLabelsProviderHolder[0] = it
+        }
     }
     val hybridLabelsOverlay = remember(context, hybridLabelsProvider) {
         TilesOverlay(hybridLabelsProvider, context.applicationContext).apply {
@@ -683,6 +748,7 @@ fun MapViewComposable(
 
     // Update Tile Source & offline data connection state dynamically
     LaunchedEffect(isNetworkOnline, mapViewRef) {
+        baseTileProvider.setUseDataConnection(isNetworkOnline)
         hybridLabelsProvider.setUseDataConnection(isNetworkOnline)
         mapViewRef?.let { map ->
             map.setUseDataConnection(isNetworkOnline)
@@ -1069,6 +1135,9 @@ fun MapViewComposable(
                     currentOnSaveMapCamera?.invoke(GeoPoint(c.latitude, c.longitude), m.zoomLevelDouble, m.mapOrientation)
                 }
             }
+            tilePrefetchHandler.removeCallbacksAndMessages(null)
+            baseTileProviderHolder[0] = null
+            hybridLabelsProviderHolder[0] = null
             lifecycleOwner.lifecycle.removeObserver(observer)
             hybridLabelsProvider.setTileRequestCompleteHandler(null)
             hybridLabelsProvider.detach()
@@ -1091,8 +1160,9 @@ fun MapViewComposable(
         // Genuine OpenStreetMap / Esri Satellite Viewport (Persistent Spatial Foundation)
         AndroidView(
             factory = { ctx ->
-                MapView(ctx).apply {
+                MapView(ctx, baseTileProvider).apply {
                     setTileSource(MapTileSources.baseTileSourceFor(settings.mapTileType))
+                    baseTileProvider.setUseDataConnection(isNetworkOnline)
                     setUseDataConnection(isNetworkOnline)
                     hybridLabelsProvider.setUseDataConnection(isNetworkOnline)
                     setMultiTouchControls(true)

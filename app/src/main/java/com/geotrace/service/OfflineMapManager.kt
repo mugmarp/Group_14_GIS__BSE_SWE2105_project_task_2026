@@ -16,6 +16,8 @@ import com.geotrace.model.MapTileType
 import com.geotrace.model.OfflineCorridorBox
 import com.geotrace.model.OfflineDownloadProgress
 import com.geotrace.model.OfflineMapRegion
+import com.geotrace.ui.components.EsriPlaceholderRegistry
+import com.geotrace.ui.components.FilteringSqlTileWriter
 import com.geotrace.ui.components.MapTileSources
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -663,10 +665,10 @@ class OfflineMapManager(private val context: Context) {
         acquireDownloadWakeLock()
         val cleanName = name.trim().ifBlank { "${effectiveType.label} Area" }
 
-        val tileWriter = SqlTileWriter()
+        val tileWriter = FilteringSqlTileWriter()
         activeTileWriter = tileWriter
-        val baseSource = MapTileSources.baseTileSourceFor(effectiveType)
-        val overlaySource = MapTileSources.overlayTileSourceFor(effectiveType)
+        val baseSource = MapTileSources.baseTileSourceFor(effectiveType, skipKnownPlaceholders = false)
+        val overlaySource = MapTileSources.overlayTileSourceFor(effectiveType, skipKnownPlaceholders = false)
 
         data class RegionPassJob(
             val source: org.osmdroid.tileprovider.tilesource.ITileSource,
@@ -914,10 +916,10 @@ class OfflineMapManager(private val context: Context) {
         acquireDownloadWakeLock()
         val cleanName = name.trim().ifBlank { "Route Corridor (${effectiveType.label})" }
 
-        val tileWriter = SqlTileWriter()
+        val tileWriter = FilteringSqlTileWriter()
         activeTileWriter = tileWriter
-        val baseSource = MapTileSources.baseTileSourceFor(effectiveType)
-        val overlaySource = MapTileSources.overlayTileSourceFor(effectiveType)
+        val baseSource = MapTileSources.baseTileSourceFor(effectiveType, skipKnownPlaceholders = false)
+        val overlaySource = MapTileSources.overlayTileSourceFor(effectiveType, skipKnownPlaceholders = false)
         val persistedCorridorBoxes = rawBoxes.map { OfflineCorridorBox(it.north, it.south, it.east, it.west) }
 
         data class DownloadPassJob(
@@ -1188,6 +1190,7 @@ class OfflineMapManager(private val context: Context) {
         val writer = SqlTileWriter()
         return try {
             val purged = writer.purgeCache()
+            EsriPlaceholderRegistry.clear()
             refreshCacheSize()
             purged
         } catch (e: Exception) {
