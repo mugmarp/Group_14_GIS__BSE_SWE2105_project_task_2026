@@ -4,13 +4,11 @@ import android.content.Context
 import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,9 +29,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Analytics
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Policy
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Tune
@@ -119,9 +114,6 @@ fun ResearchAnalysisScreen(
 
     var selectedTech by rememberSaveable { mutableStateOf(TechOption.GPS_FUSED) }
     var selectedScenario by rememberSaveable { mutableStateOf(FieldScenario.OUTDOOR_SURVEY) }
-    var expandOption1 by rememberSaveable { mutableStateOf(false) }
-    var expandOption2 by rememberSaveable { mutableStateOf(true) }
-    var expandLegal by rememberSaveable { mutableStateOf(false) }
 
     val servingCellInfo = rawCellTowers.firstOrNull { it.isRegistered } ?: rawCellTowers.firstOrNull()
     val mastOffsetMeters: Double? = remember(currentLocation, cellTowerLocation) {
@@ -173,8 +165,8 @@ fun ResearchAnalysisScreen(
             // Header
             item {
                 GeoTraceTopBar(
-                    title = "SWE2105 Research Lab",
-                    subtitle = "Option 1 (IP) vs Option 2 (GNSS & Cell Telemetry)",
+                    title = "Telemetry Lab & Field Advisor",
+                    subtitle = "Live GNSS, Cellular & Mode Benchmarks",
                     onBack = onNavigateBack,
                     backContentDescription = "Back to Live Map",
                     backTestTag = "research_back_btn",
@@ -205,7 +197,7 @@ fun ResearchAnalysisScreen(
                         ) {
                             Icon(
                                 Icons.Default.Share,
-                                contentDescription = "Share Research Benchmark Summary",
+                                contentDescription = "Share Telemetry Benchmark Summary",
                                 tint = colorScheme.primary,
                                 modifier = Modifier.size(20.dp)
                             )
@@ -747,146 +739,6 @@ fun ResearchAnalysisScreen(
             }
         }
 
-        // Card 5: Option 1 Analysis (Collapsible)
-        item {
-            CollapsibleResearchCard(
-                title = "OPTION 1: WHY IP GEOLOCATION FAILS AS A TRACKER",
-                subtitle = "Carrier CGNAT gateways (400+ km error) & VPN spoofing",
-                accentColor = colorScheme.error,
-                expanded = expandOption1,
-                onToggle = { expandOption1 = !expandOption1 }
-            ) {
-                Text(
-                    text = "1. Technical Mechanism: Maps public IPv4/IPv6 addresses to WHOIS RIR blocks and BGP routing tables (MaxMind, IP2Location).\n\n" +
-                           "2. Severe CGNAT Error in Uganda: Mobile ISPs (MTN/Airtel) route regional subscribers through centralized Kampala gateways, placing a device in Mbarara or Gulu hundreds of kilometers away.\n\n" +
-                           "3. Spoofing & Static Snapshots: VPN tunnels or APN changes displace IP coordinates immediately, and IPs do not update smoothly with physical pedestrian motion.",
-                    fontSize = 12.sp,
-                    color = colorScheme.onSurfaceVariant,
-                    lineHeight = 18.sp
-                )
-            }
-        }
-
-        // Card 6: Option 2 Architecture & Scientific Comparison (Collapsible)
-        item {
-            CollapsibleResearchCard(
-                title = "OPTION 2: GNSS VS CELL-ID LOOKUP VS CARRIER TRIANGULATION",
-                subtitle = "Clarifying on-device TelephonyManager + OpenCellID vs restricted TDOA",
-                accentColor = colorScheme.tertiary,
-                expanded = expandOption2,
-                onToggle = { expandOption2 = !expandOption2 }
-            ) {
-                Text(
-                    text = "• Multi-Constellation GNSS (High Accuracy): Uses L1/E1 satellite signals for 2–5 m outdoor precision and Doppler speed/bearing, at higher radio power (~20–30 mA) and line-of-sight loss indoors.\n\n" +
-                           "• Balanced Network (Wi-Fi + Cell Fused): Uses Android Network Location (`LocationManager.NETWORK_PROVIDER`) without locking the active GPS chip—ideal indoors (~10–40 m).\n\n" +
-                           "• Cell-ID Centroid Lookup (Power Saver): GeoTrace reads live hardware MCC/MNC/LAC/CID/TA/dBm via TelephonyManager and resolves the tower centroid via OpenCellID (200 m–5 km precision, <2 mA).\n\n" +
-                           "• True Carrier Triangulation (TDOA/OTDOA): Computing exact intersection across 3+ synchronized base stations occurs inside telecom core networks and is not publicly exposed to third-party apps.",
-                    fontSize = 12.sp,
-                    color = colorScheme.onSurfaceVariant,
-                    lineHeight = 18.sp
-                )
-            }
-        }
-
-        // Card 7: Legal & Regulatory Framework in Uganda (Collapsible)
-        item {
-            CollapsibleResearchCard(
-                title = "LEGAL & ETHICAL FRAMEWORK IN UGANDA",
-                subtitle = "Interception Act 2010 (Cap 101) & Data Protection Act 2019 (Cap 97)",
-                accentColor = colorScheme.secondary,
-                icon = {
-                    Icon(Icons.Default.Policy, contentDescription = null, tint = colorScheme.secondary, modifier = Modifier.size(18.dp))
-                },
-                expanded = expandLegal,
-                onToggle = { expandLegal = !expandLegal }
-            ) {
-                Text(
-                    text = "• Regulation of Interception of Communications Act 2010 (Cap 101): Under Section 5, carrier-level network triangulation/interception requires a High Court judicial warrant by designated authorities.\n\n" +
-                           "• Data Protection and Privacy Act 2019 (Cap 97): Precise GPS tracks and Cell IDs are Personal Data (Section 2). GeoTrace enforces opt-in user authentication, Ghost Mode privacy, and foreground service transparency notifications (Section 7).",
-                    fontSize = 12.sp,
-                    color = colorScheme.onSurfaceVariant,
-                    lineHeight = 18.sp
-                )
-            }
-        }
-        }
-    }
-}
-
-@Composable
-private fun CollapsibleResearchCard(
-    title: String,
-    subtitle: String,
-    accentColor: Color,
-    expanded: Boolean,
-    onToggle: () -> Unit,
-    icon: (@Composable () -> Unit)? = null,
-    content: @Composable () -> Unit
-) {
-    val colorScheme = MaterialTheme.colorScheme
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp)),
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = colorScheme.surface),
-        border = BorderStroke(1.dp, colorScheme.outlineVariant)
-    ) {
-        Column {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(3.dp)
-                    .background(accentColor)
-            )
-            Column(modifier = Modifier.padding(14.dp)) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable(onClick = onToggle)
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (icon != null) {
-                            icon()
-                            Spacer(modifier = Modifier.width(8.dp))
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = title,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.04.sp,
-                                color = accentColor
-                            )
-                            Text(
-                                text = subtitle,
-                                fontSize = 11.sp,
-                                color = colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Icon(
-                        imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                        contentDescription = if (expanded) "Collapse section" else "Expand section",
-                        tint = colorScheme.onSurfaceVariant
-                    )
-                }
-
-                AnimatedVisibility(visible = expanded) {
-                    Column(modifier = Modifier.padding(top = 10.dp)) {
-                        content()
-                    }
-                }
-            }
         }
     }
 }
@@ -988,7 +840,7 @@ private fun shareResearchSummary(
     settings: TrackerSettings
 ) {
     val sb = StringBuilder()
-    sb.appendLine("GeoTrace SWE2105 Option 2 — Empirical Telemetry Benchmark")
+    sb.appendLine("GeoTrace — Empirical Telemetry Benchmark")
     sb.appendLine("Active Mode: ${trackingMode.title}")
     if (currentLocation != null) {
         sb.appendLine(
@@ -1025,11 +877,11 @@ private fun shareResearchSummary(
     try {
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, "GeoTrace SWE2105 Field Benchmark Summary")
+            putExtra(Intent.EXTRA_SUBJECT, "GeoTrace Field Benchmark Summary")
             putExtra(Intent.EXTRA_TEXT, sb.toString())
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        context.startActivity(Intent.createChooser(intent, "Share SWE2105 Research Summary"))
+        context.startActivity(Intent.createChooser(intent, "Share Telemetry Benchmark Summary"))
     } catch (e: Exception) {
         Toast.makeText(
             context,
@@ -1064,7 +916,7 @@ enum class FieldScenario(
         rationale = "Concrete roofs attenuate L1 GPS signals; Network/Wi-Fi fusion keeps a stable ±15–40m lock without draining battery searching for satellites."
     ),
     DAILY_TRANSIT(
-        chipLabel = "Boda Transit",
+        chipLabel = "Urban Transit",
         recommendedMode = TrackingMode.BALANCED,
         suggestedHysteresisMeters = 10f,
         requiresAccuracyGate = false,
@@ -1140,7 +992,7 @@ enum class TechOption(
     CELL_TRIANG(
         shortLabel = "Carrier TDOA",
         title = "True Carrier Triangulation (TDOA / OTDOA / AoA)",
-        summary = "Time-Difference-Of-Arrival across 3+ synchronized carrier masts. Restricted to telecom cores under Uganda Cap 101.",
+        summary = "Time-Difference-Of-Arrival across 3+ synchronized carrier masts. Computed inside telecom core networks and not exposed to third-party apps.",
         accuracy = "50 – 300 m",
         batteryDrain = "Low (Network-side)",
         indoorRating = "Very Good",
@@ -1166,9 +1018,9 @@ enum class TechOption(
         realTimeCapable = true
     ),
     IP_GEO(
-        shortLabel = "Option 1 (IP)",
-        title = "Option 1: IP Geolocation (WHOIS / BGP / MaxMind)",
-        summary = "Maps public IP addresses via RIR/GeoIP registries. Fails on MTN/Airtel CGNAT gateways and VPNs.",
+        shortLabel = "IP GeoIP",
+        title = "IP Geolocation (WHOIS / BGP / GeoIP)",
+        summary = "Maps public IP addresses via RIR/GeoIP registries. Coarse gateway-level accuracy affected by carrier CGNAT and VPN routing.",
         accuracy = "50 – 400+ km",
         batteryDrain = "None",
         indoorRating = "N/A (Gateway only)",
