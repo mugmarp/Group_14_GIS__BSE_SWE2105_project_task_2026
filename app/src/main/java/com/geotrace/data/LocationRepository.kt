@@ -60,6 +60,7 @@ class LocationRepository(
     private val scope = CoroutineScope(Dispatchers.IO)
     private val recordingMutex = Mutex()
     private val geofenceMutex = Mutex()
+    private val legacyPruneLock = Any()
 
     private val _currentLocation = MutableStateFlow<LocationPoint?>(null)
     val currentLocation: StateFlow<LocationPoint?> = _currentLocation.asStateFlow()
@@ -1445,7 +1446,8 @@ class LocationRepository(
     }
 
     suspend fun loadGeofences() = withContext(Dispatchers.IO) {
-        val db = dbHelper.readableDatabase
+        val shouldCheckLegacyPrune = !prefs.getBoolean(PREF_LEGACY_SAMPLES_PRUNED, false)
+        val db = if (shouldCheckLegacyPrune) dbHelper.writableDatabase else dbHelper.readableDatabase
         val list = mutableListOf<GeofenceZone>()
         val cursor = db.query(LocationDbHelper.TABLE_GEOFENCES, null, null, null, null, null, "name ASC")
         cursor.use { c ->
@@ -1477,173 +1479,27 @@ class LocationRepository(
                 )
             }
         }
-        if (list.isEmpty()) {
-            val defaultZones = buildDefaultSampleZones()
-            val writeDb = dbHelper.writableDatabase
-            for (z in defaultZones) {
-                val cv = ContentValues().apply {
-                    put("id", z.id)
-                    put("name", z.name)
-                    put("latitude", z.latitude)
-                    put("longitude", z.longitude)
-                    put("radius", z.radiusMeters)
-                    put("category", z.category.name)
-                    put("color_hex", z.colorHex)
-                    put("alert_on_entry", if (z.alertOnEntry) 1 else 0)
-                    put("alert_on_exit", if (z.alertOnExit) 1 else 0)
-                    put("is_inside", 0)
-                    put("is_enabled", if (z.isEnabled) 1 else 0)
+        if (shouldCheckLegacyPrune) {
+            synchronized(legacyPruneLock) {
+                if (!prefs.getBoolean(PREF_LEGACY_SAMPLES_PRUNED, false)) {
+                    val staleIds = list.filter(::shouldPruneLegacySampleZone).map { it.id }
+                    if (staleIds.isNotEmpty()) {
+                        db.beginTransaction()
+                        try {
+                            staleIds.forEach { staleId ->
+                                db.delete(LocationDbHelper.TABLE_GEOFENCES, "id = ?", arrayOf(staleId))
+                            }
+                            db.setTransactionSuccessful()
+                        } finally {
+                            db.endTransaction()
+                        }
+                        list.removeAll { it.id in staleIds }
+                    }
+                    prefs.edit().putBoolean(PREF_LEGACY_SAMPLES_PRUNED, true).apply()
                 }
-                writeDb.insertWithOnConflict(LocationDbHelper.TABLE_GEOFENCES, null, cv, android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE)
-            }
-            _geofenceZones.value = defaultZones
-        } else {
-            val migratedList = migrateLegacySampleCoordinatesIfUntouched(list)
-            _geofenceZones.value = migratedList
-        }
-    }
-
-    private fun migrateLegacySampleCoordinatesIfUntouched(loaded: List<GeofenceZone>): List<GeofenceZone> {
-        val legacyCoordsById = mapOf(
-            "must_kihumuro_campus" to (-0.5982 to 30.6178),
-            "must_kihumuro_library" to (-0.5976 to 30.6185),
-            "must_kihumuro_hostels" to (-0.5995 to 30.6155),
-            "must_main_town" to (-0.6163 to 30.6568),
-            "must_town_library" to (-0.6158 to 30.6575),
-            "wandegeya_boda" to (0.3308 to 32.5705)
-        )
-        val updatedDefaults = buildDefaultSampleZones().associateBy { it.id }
-        var writeDb: android.database.sqlite.SQLiteDatabase? = null
-
-        return loaded.map { zone ->
-            val legacy = legacyCoordsById[zone.id]
-            val target = updatedDefaults[zone.id]
-            val isUntouchedLegacy = legacy != null &&
-                target != null &&
-                kotlin.math.abs(zone.latitude - legacy.first) < 0.0001 &&
-                kotlin.math.abs(zone.longitude - legacy.second) < 0.0001
-
-            if (isUntouchedLegacy && target != null) {
-                val db = writeDb ?: dbHelper.writableDatabase.also { writeDb = it }
-                val cv = ContentValues().apply {
-                    put("latitude", target.latitude)
-                    put("longitude", target.longitude)
-                }
-                db.update(
-                    LocationDbHelper.TABLE_GEOFENCES,
-                    cv,
-                    "id = ?",
-                    arrayOf(zone.id)
-                )
-                zone.copy(latitude = target.latitude, longitude = target.longitude)
-            } else {
-                zone
             }
         }
-    }
-
-    private fun buildDefaultSampleZones(): List<GeofenceZone> = listOf(
-        GeofenceZone(
-            id = "must_kihumuro_campus",
-            name = "MUST Kihumuro Campus (FAST)",
-            latitude = -0.5947,
-            longitude = 30.5998,
-            radiusMeters = 350f,
-            category = GeofenceCategory.CAMPUS,
-            colorHex = "#006948",
-            alertOnEntry = true,
-            alertOnExit = true
-        ),
-        GeofenceZone(
-            id = "must_kihumuro_library",
-            name = "MUST Kihumuro Main Library",
-            latitude = -0.5945,
-            longitude = 30.6002,
-            radiusMeters = 100f,
-            category = GeofenceCategory.LIBRARY,
-            colorHex = "#0051D5",
-            alertOnEntry = true,
-            alertOnExit = true
-        ),
-        GeofenceZone(
-            id = "must_kihumuro_hostels",
-            name = "MUST Kihumuro Hostels Zone",
-            latitude = -0.5955,
-            longitude = 30.5980,
-            radiusMeters = 250f,
-            category = GeofenceCategory.HOSTEL,
-            colorHex = "#7C3AED",
-            alertOnEntry = true,
-            alertOnExit = true
-        ),
-        GeofenceZone(
-            id = "must_main_town",
-            name = "MUST Main Town Campus",
-            latitude = -0.6155,
-            longitude = 30.6564,
-            radiusMeters = 300f,
-            category = GeofenceCategory.CAMPUS,
-            colorHex = "#006948",
-            alertOnEntry = true,
-            alertOnExit = true
-        ),
-        GeofenceZone(
-            id = "must_town_library",
-            name = "MUST Town Campus Library",
-            latitude = -0.6152,
-            longitude = 30.6572,
-            radiusMeters = 90f,
-            category = GeofenceCategory.LIBRARY,
-            colorHex = "#0051D5",
-            alertOnEntry = true,
-            alertOnExit = true
-        ),
-        GeofenceZone(
-            id = "must_kakoba_hostels",
-            name = "MUST Kakoba Student Hostels",
-            latitude = -0.6075,
-            longitude = 30.6727,
-            radiusMeters = 300f,
-            category = GeofenceCategory.HOSTEL,
-            colorHex = "#7C3AED",
-            alertOnEntry = true,
-            alertOnExit = true
-        ),
-        GeofenceZone(
-            id = "wandegeya_boda",
-            name = "Wandegeya Boda Boda Stage",
-            latitude = 0.3311,
-            longitude = 32.5736,
-            radiusMeters = 160f,
-            category = GeofenceCategory.BODA_HOTSPOT,
-            colorHex = "#D97706",
-            alertOnEntry = true,
-            alertOnExit = true
-        )
-    )
-
-    suspend fun resetSampleGeofences() = withContext(Dispatchers.IO) {
-        geofenceMutex.withLock {
-            val defaults = buildDefaultSampleZones()
-            val writeDb = dbHelper.writableDatabase
-            for (z in defaults) {
-                val cv = ContentValues().apply {
-                    put("id", z.id)
-                    put("name", z.name)
-                    put("latitude", z.latitude)
-                    put("longitude", z.longitude)
-                    put("radius", z.radiusMeters)
-                    put("category", z.category.name)
-                    put("color_hex", z.colorHex)
-                    put("alert_on_entry", if (z.alertOnEntry) 1 else 0)
-                    put("alert_on_exit", if (z.alertOnExit) 1 else 0)
-                    put("is_inside", 0)
-                    put("is_enabled", if (z.isEnabled) 1 else 0)
-                }
-                writeDb.insertWithOnConflict(LocationDbHelper.TABLE_GEOFENCES, null, cv, android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE)
-            }
-            loadGeofences()
-        }
+        _geofenceZones.value = list
     }
 
     suspend fun addGeofence(zone: GeofenceZone) = withContext(Dispatchers.IO) {
@@ -2547,5 +2403,33 @@ class LocationRepository(
                 sin(dLon / 2) * sin(dLon / 2)
         val c = 2 * atan2(sqrt(a), sqrt(1 - a))
         return earthRadius * c
+    }
+
+    companion object {
+        internal const val PREF_LEGACY_SAMPLES_PRUNED = "legacy_sample_geofences_pruned_v1"
+
+        internal val LEGACY_SAMPLE_GEOFENCE_IDS = setOf(
+            "zone_must_kihumuro",
+            "zone_must_main",
+            "zone_must_campus",
+            "zone_must_hostels",
+            "zone_kakoba_hostels",
+            "zone_wandegeya_boda",
+            "zone_must_library"
+        )
+
+        internal val LEGACY_SAMPLE_GEOFENCE_NAMES = setOf(
+            "MUST Kihumuro Campus",
+            "MUST Main Town Campus",
+            "MUST Main Campus Gate",
+            "MUST Kakoba Student Hostels",
+            "Wandegeya Boda Hotspot"
+        )
+
+        internal fun shouldPruneLegacySampleZone(zone: GeofenceZone): Boolean {
+            val isLegacySample = zone.id in LEGACY_SAMPLE_GEOFENCE_IDS ||
+                zone.name in LEGACY_SAMPLE_GEOFENCE_NAMES
+            return isLegacySample && !zone.isEnabled && zone.lastTransitionTime == null
+        }
     }
 }

@@ -103,6 +103,7 @@ import com.geotrace.ui.screens.HistoryScreen
 import com.geotrace.ui.screens.MapScreen
 import com.geotrace.ui.screens.ResearchAnalysisScreen
 import com.geotrace.ui.screens.SettingsScreen
+import com.geotrace.ui.screens.settings.SettingsCategory
 import com.geotrace.ui.theme.GISTrackerTheme
 import com.geotrace.ui.theme.JetBrainsMonoFontFamily
 import com.geotrace.ui.theme.LocalCustomColors
@@ -190,6 +191,7 @@ fun MainAppScreen(
     val scope = rememberCoroutineScope()
 
     var currentScreen by rememberSaveable { mutableStateOf(Screen.MAP) }
+    var requestedSettingsCategory by rememberSaveable { mutableStateOf<SettingsCategory?>(null) }
     var showMenuSheet by rememberSaveable { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -524,15 +526,17 @@ fun MainAppScreen(
                         viewModel.clearInspectedTrail()
                         viewModel.clearSelectedSearchPin()
                         viewModel.beginMapPickForGeofence(draft)
-                        groupViewModel.focusMapOnTarget(
-                            com.geotrace.model.MapFocusTarget(
-                                id = draft.zoneId ?: "draft_pick",
-                                label = draft.name,
-                                latitude = draft.latitude,
-                                longitude = draft.longitude,
-                                subtitle = "Tap exact rooftop or gate to update coordinates"
+                        if (draft.latitude != 0.0 || draft.longitude != 0.0) {
+                            groupViewModel.focusMapOnTarget(
+                                com.geotrace.model.MapFocusTarget(
+                                    id = draft.zoneId ?: "draft_pick",
+                                    label = draft.name,
+                                    latitude = draft.latitude,
+                                    longitude = draft.longitude,
+                                    subtitle = "Tap exact rooftop or gate to update coordinates"
+                                )
                             )
-                        )
+                        }
                         currentScreen = Screen.MAP
                     },
                     onLocateOnMap = { zone ->
@@ -572,12 +576,18 @@ fun MainAppScreen(
                 )
                 Screen.RESEARCH -> ResearchAnalysisScreen(
                     viewModel = viewModel,
-                    onNavigateBack = { currentScreen = Screen.MAP }
+                    onNavigateBack = { currentScreen = Screen.MAP },
+                    onOpenCellularSettings = {
+                        requestedSettingsCategory = SettingsCategory.CELLULAR_ENGINE
+                        currentScreen = Screen.SETTINGS
+                    }
                 )
                 Screen.SETTINGS -> SettingsScreen(
                     viewModel = viewModel,
                     onNavigateBack = { currentScreen = Screen.MAP },
                     groupViewModel = groupViewModel,
+                    initialCategory = requestedSettingsCategory,
+                    onConsumeInitialCategory = { requestedSettingsCategory = null },
                     onJumpToOfflineRegion = { target ->
                         viewModel.clearInspectedTrail()
                         viewModel.clearSelectedSearchPin()

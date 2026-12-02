@@ -91,6 +91,7 @@ private data class ModeAggregateStats(
 fun ResearchAnalysisScreen(
     viewModel: TrackerViewModel? = null,
     onNavigateBack: (() -> Unit)? = null,
+    onOpenCellularSettings: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     if (onNavigateBack != null) {
@@ -376,6 +377,31 @@ fun ResearchAnalysisScreen(
                                 maxLines = 1
                             )
                         }
+
+                        if (openCellIdStatus.state == OpenCellIdLookupState.NO_API_KEY && onOpenCellularSettings != null) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            OutlinedButton(
+                                onClick = onOpenCellularSettings,
+                                shape = CircleShape,
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("research_configure_api_key_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Tune,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Configure OpenCellID Key in Settings",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -393,7 +419,7 @@ fun ResearchAnalysisScreen(
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text(
-                        text = "RECORDED FIELD TRIALS BY MODE (${allSessions.size} TOTAL)",
+                        text = "RECORDED SESSIONS BY MODE (${allSessions.size} TOTAL)",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.04.sp,
@@ -425,7 +451,7 @@ fun ResearchAnalysisScreen(
                                 )
                                 Text(
                                     text = if (stat.trialCount == 0) {
-                                        "No field trials recorded yet • Expected ${stat.mode.expectedAccuracy}"
+                                        "No sessions recorded yet • Expected ${stat.mode.expectedAccuracy}"
                                     } else {
                                         val distStr = if (stat.totalDistanceMeters >= 1000.0) {
                                             String.format(Locale.US, "%.2f km", stat.totalDistanceMeters / 1000.0)
@@ -433,7 +459,7 @@ fun ResearchAnalysisScreen(
                                             String.format(Locale.US, "%.0f m", stat.totalDistanceMeters)
                                         }
                                         val durStr = formatCompactDuration(stat.totalDurationSec)
-                                        "${stat.trialCount} trials • $distStr • $durStr • ${stat.totalPoints} pts"
+                                        "${stat.trialCount} sessions • $distStr • $durStr • ${stat.totalPoints} pts"
                                     },
                                     fontSize = 10.sp,
                                     color = colorScheme.onSurfaceVariant,

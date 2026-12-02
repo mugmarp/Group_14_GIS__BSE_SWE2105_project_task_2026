@@ -605,12 +605,12 @@ internal fun CellularEngineSettingsPage(
 
                 val statusTitle = when {
                     hasCustomOverride -> "Custom Key Override Active"
-                    hasDefaultSecret -> "GitHub CI Secret Active"
+                    hasDefaultSecret -> "Built-in Key Active"
                     else -> "On-Device Fallback Mode"
                 }
                 val statusBadge = when {
                     hasCustomOverride -> "OVERRIDE"
-                    hasDefaultSecret -> "CI SECRET SET"
+                    hasDefaultSecret -> "BUILT-IN KEY"
                     else -> "LOCAL FALLBACK"
                 }
                 val statusColor = when {
@@ -620,11 +620,11 @@ internal fun CellularEngineSettingsPage(
                 }
                 val statusDescription = when {
                     hasCustomOverride ->
-                        "Temporarily overriding default with custom token (${settings.openCellIdApiKey.take(6)}…). Clearing this override restores ${if (hasDefaultSecret) "your GitHub CI secret default." else "on-device fallback."}"
+                        "Temporarily overriding default with custom token (${settings.openCellIdApiKey.take(6)}…). Clearing this override restores ${if (hasDefaultSecret) "the built-in app key." else "on-device fallback."}"
                     hasDefaultSecret ->
-                        "OpenCellID token is bundled automatically from your GitHub CI build secret. No manual entry required."
+                        "OpenCellID lookup key is pre-configured for this build. No manual entry required."
                     else ->
-                        "This preview/local build has no injected CI secret — using on-device TelephonyManager tower IDs & local trilateration. GitHub Actions CI builds include your OPENCELLID_API_KEY secret automatically, or you can set a temporary override below."
+                        "No built-in OpenCellID key is bundled in this build — using on-device cell tower IDs & local estimation. You can add a personal OpenCellID API key below."
                 }
 
                 Surface(
@@ -703,8 +703,8 @@ internal fun CellularEngineSettingsPage(
                             Text(
                                 text = when {
                                     hasCustomOverride -> "Override active — tap to edit or revert to default"
-                                    hasDefaultSecret -> "Leave collapsed to keep using your GitHub CI secret"
-                                    else -> "Optional temporary token override for preview testing"
+                                    hasDefaultSecret -> "Leave collapsed to keep using the built-in key"
+                                    else -> "Add a personal OpenCellID token for cellular mast lookups"
                                 },
                                 color = colorScheme.onSurfaceVariant,
                                 fontSize = 11.sp,
@@ -761,9 +761,9 @@ internal fun CellularEngineSettingsPage(
 
                             Text(
                                 text = if (hasDefaultSecret) {
-                                    "Only overrides your GitHub CI secret on this device. Clearing removes only this override and leaves the CI secret default active."
+                                    "Only overrides the built-in key on this device. Clearing removes only this override and restores the built-in default."
                                 } else {
-                                    "Stored locally as a temporary override. Clearing removes the override and returns to on-device fallback."
+                                    "Stored locally on this device. Clearing removes the key and returns to on-device fallback."
                                 },
                                 color = colorScheme.onSurfaceVariant,
                                 fontSize = 10.sp,
@@ -802,7 +802,7 @@ internal fun CellularEngineSettingsPage(
                                         viewModel.updateOpenCellIdApiKey("")
                                         Toast.makeText(
                                             context,
-                                            if (hasDefaultSecret) "Override cleared — using GitHub CI secret default"
+                                            if (hasDefaultSecret) "Override cleared — using built-in default"
                                             else "Override cleared",
                                             Toast.LENGTH_SHORT
                                         ).show()
@@ -1097,7 +1097,7 @@ internal fun ProtectionAlertsSettingsPage(
                 icon = Icons.Default.NotificationsActive
             ) {
                 SettingToggleRow(
-                    title = "Enable Academic & Safe Zone Alerts",
+                    title = "Enable Safe Zone Perimeter Alerts",
                     description = geofenceApiStatus.statusMessage,
                     checked = settings.geofenceNotificationEnabled,
                     onCheckedChange = { enable ->

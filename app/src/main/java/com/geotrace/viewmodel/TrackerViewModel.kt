@@ -1799,13 +1799,6 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun resetSampleGeofences() {
-        viewModelScope.launch {
-            repository.resetSampleGeofences()
-            syncGeofencesIfEnabled()
-        }
-    }
-
     fun clearGeofenceAlerts() {
         viewModelScope.launch {
             repository.clearGeofenceAlerts()
@@ -2368,15 +2361,13 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         geofenceManager.syncGeofences(geofenceZones.value, enabled, _settings.value.geofenceHysteresisMeters)
     }
 
-    fun sendTestAcademicNotification(): Boolean {
+    fun sendTestGeofenceNotification(): Boolean {
         if (!_settings.value.geofenceNotificationEnabled) return false
-        val academicZone = geofenceZones.value.firstOrNull { it.isEnabled && it.category.isAcademicZone }
-            ?: geofenceZones.value.firstOrNull { it.isEnabled }
-            ?: geofenceZones.value.firstOrNull { it.category.isAcademicZone }
+        val targetZone = geofenceZones.value.firstOrNull { it.isEnabled }
             ?: geofenceZones.value.firstOrNull()
-        val zoneName = academicZone?.name ?: "MUST Kihumuro Campus (FAST)"
-        val emoji = academicZone?.category?.iconEmoji ?: "🎓"
-        val label = academicZone?.category?.label ?: "University Campus"
+        val zoneName = targetZone?.name ?: "Safe Zone Perimeter"
+        val emoji = targetZone?.category?.iconEmoji ?: "🛡️"
+        val label = targetZone?.category?.label ?: "Safe Zone"
         return com.geotrace.service.GeofenceBroadcastReceiver.sendNotification(
             context = getApplication(),
             title = "$emoji $label: Entered (Test Alert)",

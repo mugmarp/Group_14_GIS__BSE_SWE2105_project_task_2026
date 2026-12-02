@@ -109,7 +109,7 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
                     for (geofence in triggeringGeofences) {
                         sendNotification(
                             context = context,
-                            title = "📍 Academic Geofence Alert: $transitionVerb",
+                            title = "📍 Geofence Alert: $transitionVerb",
                             content = "You have $transitionVerb ${geofence.requestId}",
                             notificationId = geofence.requestId.hashCode() + geofenceTransition
                         )
@@ -130,10 +130,10 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val channel = NotificationChannel(
                     GEOFENCE_CHANNEL_ID,
-                    "Academic Geofence & Safe Zone Alerts",
+                    "Safe Zone & Geofence Alerts",
                     NotificationManager.IMPORTANCE_HIGH
                 ).apply {
-                    description = "Sends perimeter alerts when entering or exiting academic campuses, hostels, and safe zones"
+                    description = "Sends perimeter alerts when entering or exiting configured safe zones and boundaries"
                     enableVibration(true)
                     setShowBadge(true)
                 }

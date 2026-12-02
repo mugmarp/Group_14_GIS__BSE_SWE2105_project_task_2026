@@ -187,17 +187,14 @@ data class CellTowerInfo(
 
 enum class GeofenceCategory(val label: String, val iconEmoji: String, val defaultColor: String) {
     SAFE_ZONE("Safe Zone", "🛡️", "#006948"),
-    CAMPUS("University Campus", "🎓", "#006948"),
-    LIBRARY("Main Library", "📚", "#0051D5"),
-    HOSTEL("Student Hostel", "🏠", "#7C3AED"),
-    SCHOOL("Academic Faculty", "🏫", "#006194"),
+    CAMPUS("Campus / Grounds", "🎓", "#006948"),
+    LIBRARY("Library / Study", "📚", "#0051D5"),
+    HOSTEL("Dorm / Residence", "🏠", "#7C3AED"),
+    SCHOOL("School / Facility", "🏫", "#006194"),
     HOME("Home Residence", "🏡", "#006948"),
     WORK("Workplace", "🏢", "#0051D5"),
-    BODA_HOTSPOT("Boda Boda Hotspot", "🏍️", "#D97706"),
+    BODA_HOTSPOT("Transit Hotspot", "🚦", "#D97706"),
     CUSTOM("Custom Zone", "📍", "#006194");
-
-    val isAcademicZone: Boolean
-        get() = this == CAMPUS || this == LIBRARY || this == HOSTEL || this == SCHOOL
 }
 
 data class GeofenceZone(

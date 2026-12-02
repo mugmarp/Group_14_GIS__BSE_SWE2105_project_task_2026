@@ -25,7 +25,6 @@ data class GeofenceApiStatus(
     val isEnabled: Boolean = false,
     val isRegisteredWithPlayServices: Boolean = false,
     val registeredZoneCount: Int = 0,
-    val academicZoneCount: Int = 0,
     val needsBackgroundPermission: Boolean = false,
     val needsNotificationPermission: Boolean = false,
     val statusMessage: String = "Geofencing API triggers are OFF by default.",
@@ -98,14 +97,11 @@ class GeofenceManager(private val context: Context) {
             .filter { it.isEnabled && (it.alertOnEntry || it.alertOnExit) }
             .take(100) // Play Services maximum geofences per app is 100
 
-        val academicCount = activeZones.count { it.category.isAcademicZone }
-
         if (!fineGranted) {
             _apiStatus.value = GeofenceApiStatus(
                 isEnabled = true,
                 isRegisteredWithPlayServices = false,
                 registeredZoneCount = 0,
-                academicZoneCount = academicCount,
                 needsBackgroundPermission = !bgGranted,
                 needsNotificationPermission = !notifGranted,
                 statusMessage = "Waiting for Precise Location permission.",
@@ -121,7 +117,6 @@ class GeofenceManager(private val context: Context) {
                 isEnabled = true,
                 isRegisteredWithPlayServices = false,
                 registeredZoneCount = 0,
-                academicZoneCount = 0,
                 needsBackgroundPermission = !bgGranted,
                 needsNotificationPermission = !notifGranted,
                 statusMessage = if (!anyEnabled) {
@@ -209,15 +204,14 @@ class GeofenceManager(private val context: Context) {
             try {
                 geofencingClient.addGeofences(request, geofencePendingIntent)
                     .addOnSuccessListener {
-                        Log.i(TAG, "Registered ${geofenceList.size} geofences ($academicCount academic) with GeofencingClient")
+                        Log.i(TAG, "Registered ${geofenceList.size} geofences with GeofencingClient")
                         _apiStatus.value = GeofenceApiStatus(
                             isEnabled = true,
                             isRegisteredWithPlayServices = true,
                             registeredZoneCount = geofenceList.size,
-                            academicZoneCount = academicCount,
                             needsBackgroundPermission = !bgGranted,
                             needsNotificationPermission = !notifGranted,
-                            statusMessage = "Geofencing API Active • Monitoring ${geofenceList.size} zones ($academicCount academic)",
+                            statusMessage = "Geofencing API Active • Monitoring ${geofenceList.size} zones",
                             errorMessage = null
                         )
                     }
@@ -228,7 +222,6 @@ class GeofenceManager(private val context: Context) {
                             isEnabled = true,
                             isRegisteredWithPlayServices = false,
                             registeredZoneCount = 0,
-                            academicZoneCount = academicCount,
                             needsBackgroundPermission = !bgGranted,
                             needsNotificationPermission = !notifGranted,
                             statusMessage = "In-app perimeter monitor active; OS background Geofencing API awaiting background permission.",
@@ -241,7 +234,6 @@ class GeofenceManager(private val context: Context) {
                     isEnabled = true,
                     isRegisteredWithPlayServices = false,
                     registeredZoneCount = 0,
-                    academicZoneCount = academicCount,
                     needsBackgroundPermission = !bgGranted,
                     needsNotificationPermission = !notifGranted,
                     statusMessage = "Location permission required for OS Geofencing API.",
@@ -260,7 +252,6 @@ class GeofenceManager(private val context: Context) {
             isEnabled = false,
             isRegisteredWithPlayServices = false,
             registeredZoneCount = 0,
-            academicZoneCount = 0,
             needsBackgroundPermission = false,
             needsNotificationPermission = false,
             statusMessage = "Geofencing API triggers are OFF by default (0 background battery drain).",

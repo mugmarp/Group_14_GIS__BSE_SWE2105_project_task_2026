@@ -27,7 +27,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -86,9 +85,9 @@ enum class GeofenceSubgroup(
         title = "Alerts & Precision Tuning",
         subtitle = "Geofence API alerts, dual-radius hysteresis & accuracy gate"
     ),
-    MUST_PRESETS(
-        title = "MUST Quick Presets",
-        subtitle = "1-tap campus, hostel & library perimeter templates"
+    QUICK_TEMPLATES(
+        title = "Quick Zone Templates",
+        subtitle = "1-tap home, work & safe perimeter templates"
     ),
     TRANSITION_HISTORY(
         title = "Zone Transition History",
@@ -269,7 +268,7 @@ internal fun GeofenceZonesSubScreen(
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "Add a custom safe zone or load one of the MUST campus presets.",
+                                text = "Add a custom safe zone or pick from quick perimeter templates.",
                                 fontSize = 11.sp,
                                 color = colorScheme.onSurfaceVariant
                             )
@@ -279,7 +278,7 @@ internal fun GeofenceZonesSubScreen(
                                 shape = CircleShape,
                                 modifier = Modifier.heightIn(min = 48.dp)
                             ) {
-                                Text("Browse MUST Presets", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text("Browse Quick Templates", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -347,7 +346,7 @@ internal fun GeofenceAlertsPrecisionSubScreen(
                 )
             }
 
-        // Academic Perimeter Alerts Card
+        // Safe Zone Perimeter Alerts Card
         item {
             Card(
                 modifier = Modifier
@@ -397,7 +396,7 @@ internal fun GeofenceAlertsPrecisionSubScreen(
                             Column {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
-                                        text = "Academic Perimeter Alerts",
+                                        text = "Safe Zone Perimeter Alerts",
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = colorScheme.onSurface,
@@ -479,9 +478,8 @@ internal fun GeofenceAlertsPrecisionSubScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             val enabledZones = zones.filter { it.isEnabled }
-                            val academicEnabled = enabledZones.count { it.category.isAcademicZone }
                             Text(
-                                text = "GeofencingClient: ${enabledZones.size} enabled ($academicEnabled academic) / ${zones.size} saved",
+                                text = "GeofencingClient: ${enabledZones.size} enabled / ${zones.size} saved",
                                 style = MaterialTheme.typography.bodySmall.copy(
                                     fontSize = 10.sp,
                                     fontFamily = JetBrainsMonoFontFamily,
@@ -492,7 +490,7 @@ internal fun GeofenceAlertsPrecisionSubScreen(
                             )
                             TextButton(
                                 onClick = {
-                                    val sent = viewModel.sendTestAcademicNotification()
+                                    val sent = viewModel.sendTestGeofenceNotification()
                                     Toast.makeText(
                                         context,
                                         if (sent) "Test perimeter alert dispatched"
@@ -513,7 +511,7 @@ internal fun GeofenceAlertsPrecisionSubScreen(
             }
         }
 
-        // Academic Precision Adjustment Card
+        // Boundary Hysteresis Tuning Card
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -544,7 +542,7 @@ internal fun GeofenceAlertsPrecisionSubScreen(
                             Spacer(modifier = Modifier.width(10.dp))
                             Column {
                                 Text(
-                                    text = "Academic Precision Adjustment",
+                                    text = "Boundary Hysteresis Tuning",
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = colorScheme.onSurface
@@ -705,8 +703,7 @@ internal fun GeofenceAlertsPrecisionSubScreen(
 internal fun GeofencePresetsSubScreen(
     presets: List<ZonePreset>,
     zones: List<GeofenceZone>,
-    onSelectPreset: (ZonePreset) -> Unit,
-    onResetSamples: () -> Unit,
+    onSelectPreset: (ZonePreset, GeofenceZone?) -> Unit,
     onBack: () -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
@@ -726,25 +723,11 @@ internal fun GeofencePresetsSubScreen(
         ) {
             item {
                 GeoTraceTopBar(
-                    title = GeofenceSubgroup.MUST_PRESETS.title,
-                    subtitle = "Tap any campus or transit template to customize & add",
+                    title = GeofenceSubgroup.QUICK_TEMPLATES.title,
+                    subtitle = "Tap any template to customize around your location & add",
                     backContentDescription = "Back to Geofencing",
                     backTestTag = "geofence_sub_back_btn",
-                    onBack = onBack,
-                    trailingContent = {
-                        OutlinedButton(
-                            onClick = onResetSamples,
-                            shape = CircleShape,
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("reset_sample_zones_btn")
-                        ) {
-                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Reset", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
+                    onBack = onBack
                 )
             }
 
@@ -765,7 +748,8 @@ internal fun GeofencePresetsSubScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(24.dp))
-                    .clickable { onSelectPreset(preset) },
+                    .clickable { onSelectPreset(preset, matchingZone) }
+                    .testTag("preset_card_${preset.category.name.lowercase()}"),
                 shape = RoundedCornerShape(24.dp),
                 colors = CardDefaults.cardColors(containerColor = colorScheme.surface),
                 border = BorderStroke(
@@ -808,9 +792,9 @@ internal fun GeofencePresetsSubScreen(
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     if (isZoneEnabled) {
-                        GeoTraceStatusBadge(text = "Active", tone = StatusBadgeTone.NOMINAL)
+                        GeoTraceStatusBadge(text = "Active • Edit", tone = StatusBadgeTone.NOMINAL)
                     } else if (alreadyExists) {
-                        GeoTraceStatusBadge(text = "Off", tone = StatusBadgeTone.NEUTRAL)
+                        GeoTraceStatusBadge(text = "Off • Edit", tone = StatusBadgeTone.NEUTRAL)
                     } else {
                         Surface(
                             shape = CircleShape,

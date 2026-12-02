@@ -121,13 +121,48 @@ import java.util.UUID
 
 data class ZonePreset(
     val name: String,
-    val latitude: Double,
-    val longitude: Double,
+    val latitude: Double?,
+    val longitude: Double?,
     val radiusMeters: Float,
     val category: GeofenceCategory,
     val colorHex: String,
     val description: String
 )
+
+internal fun isUsableMapCenterBounds(
+    latNorth: Double,
+    latSouth: Double,
+    lonEast: Double,
+    lonWest: Double,
+    centerLat: Double,
+    centerLon: Double
+): Boolean {
+    if (!latNorth.isFinite() || !latSouth.isFinite() || !lonEast.isFinite() || !lonWest.isFinite() ||
+        !centerLat.isFinite() || !centerLon.isFinite()
+    ) {
+        return false
+    }
+    if (centerLat !in -90.0..90.0 || centerLon !in -180.0..180.0) {
+        return false
+    }
+    if (kotlin.math.abs(centerLat) <= 0.01 && kotlin.math.abs(centerLon) <= 0.01) {
+        return false
+    }
+    val latSpan = kotlin.math.abs(latNorth - latSouth)
+    val rawLonSpan = kotlin.math.abs(lonEast - lonWest)
+    val lonSpan = if (rawLonSpan > 180.0) 360.0 - rawLonSpan else rawLonSpan
+    return latSpan < 30.0 && lonSpan < 30.0
+}
+
+internal fun org.osmdroid.util.BoundingBox.isUsableMapCenter(): Boolean =
+    isUsableMapCenterBounds(
+        latNorth = latNorth,
+        latSouth = latSouth,
+        lonEast = lonEast,
+        lonWest = lonWest,
+        centerLat = centerLatitude,
+        centerLon = centerLongitude
+    )
 
 @Composable
 fun GeofenceScreen(
@@ -143,6 +178,7 @@ fun GeofenceScreen(
     val context = LocalContext.current
     val zones by viewModel.geofenceZones.collectAsState()
     val currentLocation by viewModel.currentLocation.collectAsState()
+    val currentMapBounds by viewModel.currentMapBoundingBox.collectAsState()
     val recentAlerts by viewModel.recentAlerts.collectAsState()
     val filteredJitterMeters by viewModel.filteredJitterMeters.collectAsState()
     val filteredJitterCount by viewModel.filteredJitterCount.collectAsState()
@@ -257,70 +293,64 @@ fun GeofenceScreen(
         }
     }
 
-    val presets = remember {
+    val usableMapBounds = currentMapBounds?.takeIf { it.isUsableMapCenter() }
+    val templateLat = currentLocation?.latitude ?: usableMapBounds?.centerLatitude
+    val templateLon = currentLocation?.longitude ?: usableMapBounds?.centerLongitude
+    val presets = remember(templateLat, templateLon) {
         listOf(
             ZonePreset(
-                name = "MUST Kihumuro Campus (FAST)",
-                latitude = -0.5947,
-                longitude = 30.5998,
-                radiusMeters = 350f,
-                category = GeofenceCategory.CAMPUS,
+                name = "Home Base",
+                latitude = templateLat,
+                longitude = templateLon,
+                radiusMeters = 150f,
+                category = GeofenceCategory.HOME,
                 colorHex = "#006948",
-                description = "Faculty of Applied Sciences & Tech"
+                description = "Residential home perimeter with entry & exit alerts"
             ),
             ZonePreset(
-                name = "MUST Kihumuro Main Library",
-                latitude = -0.5945,
-                longitude = 30.6002,
+                name = "Workplace / Office",
+                latitude = templateLat,
+                longitude = templateLon,
+                radiusMeters = 200f,
+                category = GeofenceCategory.WORK,
+                colorHex = "#0051D5",
+                description = "Daily workplace, studio, or office boundary"
+            ),
+            ZonePreset(
+                name = "Family Safe Zone",
+                latitude = templateLat,
+                longitude = templateLon,
+                radiusMeters = 300f,
+                category = GeofenceCategory.SAFE_ZONE,
+                colorHex = "#006948",
+                description = "Trusted neighborhood or emergency rendezvous perimeter"
+            ),
+            ZonePreset(
+                name = "School / Campus",
+                latitude = templateLat,
+                longitude = templateLon,
+                radiusMeters = 250f,
+                category = GeofenceCategory.SCHOOL,
+                colorHex = "#006194",
+                description = "School, college, or training facility boundary"
+            ),
+            ZonePreset(
+                name = "Study / Library",
+                latitude = templateLat,
+                longitude = templateLon,
                 radiusMeters = 100f,
                 category = GeofenceCategory.LIBRARY,
                 colorHex = "#0051D5",
-                description = "Academic Research & Study Zone"
+                description = "Quiet study center or local community library"
             ),
             ZonePreset(
-                name = "MUST Kihumuro Hostels Zone",
-                latitude = -0.5955,
-                longitude = 30.5980,
-                radiusMeters = 250f,
-                category = GeofenceCategory.HOSTEL,
-                colorHex = "#7C3AED",
-                description = "Kihumuro Student Residential Perimeter"
-            ),
-            ZonePreset(
-                name = "MUST Main Town Campus",
-                latitude = -0.6155,
-                longitude = 30.6564,
-                radiusMeters = 300f,
-                category = GeofenceCategory.CAMPUS,
-                colorHex = "#006948",
-                description = "Administration & Medical Faculty"
-            ),
-            ZonePreset(
-                name = "MUST Town Campus Library",
-                latitude = -0.6152,
-                longitude = 30.6572,
-                radiusMeters = 90f,
-                category = GeofenceCategory.LIBRARY,
-                colorHex = "#0051D5",
-                description = "Town Campus Medical Library"
-            ),
-            ZonePreset(
-                name = "MUST Kakoba Student Hostels",
-                latitude = -0.6075,
-                longitude = 30.6727,
-                radiusMeters = 300f,
-                category = GeofenceCategory.HOSTEL,
-                colorHex = "#7C3AED",
-                description = "Kakoba Residential Hostels & Quarters"
-            ),
-            ZonePreset(
-                name = "Wandegeya Boda Boda Stage",
-                latitude = 0.3311,
-                longitude = 32.5736,
+                name = "Transit Caution Hub",
+                latitude = templateLat,
+                longitude = templateLon,
                 radiusMeters = 160f,
                 category = GeofenceCategory.BODA_HOTSPOT,
                 colorHex = "#D97706",
-                description = "Cautionary High-Traffic Transit Hub"
+                description = "High-traffic transit hub or intersection caution zone"
             )
         )
     }
@@ -477,13 +507,13 @@ fun GeofenceScreen(
 
                         item {
                             GeofenceSubgroupCard(
-                                title = GeofenceSubgroup.MUST_PRESETS.title,
-                                subtitle = GeofenceSubgroup.MUST_PRESETS.subtitle,
-                                badgeText = "${presets.size} presets",
+                                title = GeofenceSubgroup.QUICK_TEMPLATES.title,
+                                subtitle = GeofenceSubgroup.QUICK_TEMPLATES.subtitle,
+                                badgeText = "${presets.size} templates",
                                 badgeColor = colorScheme.primary,
                                 icon = Icons.Default.Map,
                                 testTag = "geofence_group_presets",
-                                onClick = { activeSubgroup = GeofenceSubgroup.MUST_PRESETS }
+                                onClick = { activeSubgroup = GeofenceSubgroup.QUICK_TEMPLATES }
                             )
                         }
 
@@ -514,7 +544,7 @@ fun GeofenceScreen(
                     draftOverrides = null
                     showAddDialog = true
                 },
-                onBrowsePresets = { activeSubgroup = GeofenceSubgroup.MUST_PRESETS },
+                onBrowsePresets = { activeSubgroup = GeofenceSubgroup.QUICK_TEMPLATES },
                 onToggleZone = { id, enabled -> viewModel.toggleGeofenceEnabled(id, enabled) },
                 onLocateZone = onLocateOnMap,
                 onEditZone = { zone ->
@@ -537,15 +567,19 @@ fun GeofenceScreen(
                 onBack = { activeSubgroup = null }
             )
 
-            GeofenceSubgroup.MUST_PRESETS -> GeofencePresetsSubScreen(
+            GeofenceSubgroup.QUICK_TEMPLATES -> GeofencePresetsSubScreen(
                 presets = presets,
                 zones = zones,
-                onSelectPreset = { preset ->
-                    preloadedPreset = preset
+                onSelectPreset = { preset, existingMatch ->
                     draftOverrides = null
-                    showAddDialog = true
+                    if (existingMatch != null) {
+                        preloadedPreset = null
+                        editingZone = existingMatch
+                    } else {
+                        preloadedPreset = preset
+                        showAddDialog = true
+                    }
                 },
-                onResetSamples = { viewModel.resetSampleGeofences() },
                 onBack = { activeSubgroup = null }
             )
 
@@ -627,6 +661,7 @@ fun GeofenceScreen(
             preset = initialPreset,
             draft = draftOverrides,
             currentLocation = currentLocation,
+            currentMapBounds = currentMapBounds,
             onPickOnMap = if (onPickOnMap != null) {
                 { draft ->
                     showAddDialog = false
@@ -667,6 +702,7 @@ fun GeofenceScreen(
             preset = null,
             draft = draftOverrides,
             currentLocation = currentLocation,
+            currentMapBounds = currentMapBounds,
             onPickOnMap = if (onPickOnMap != null) {
                 { draft ->
                     editingZone = null
@@ -861,13 +897,12 @@ internal fun GeofenceZoneCard(
                             )
                         }
                         distanceMeters > 1_000_000 -> {
-                            val isUgandaZone = zone.latitude in -1.6..4.3 && zone.longitude in 29.5..35.1
                             Surface(
                                 shape = CircleShape,
                                 color = colorScheme.surfaceVariant
                             ) {
                                 Text(
-                                    text = if (isUgandaZone) "Uganda Field Zone" else "Remote Perimeter",
+                                    text = "Remote Perimeter",
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = colorScheme.onSurfaceVariant,
@@ -961,18 +996,20 @@ private fun GeofenceEditDialog(
     preset: ZonePreset?,
     draft: TrackerViewModel.GeofencePickDraft? = null,
     currentLocation: com.geotrace.model.LocationPoint?,
+    currentMapBounds: org.osmdroid.util.BoundingBox? = null,
     onPickOnMap: ((TrackerViewModel.GeofencePickDraft) -> Unit)? = null,
     onDismiss: () -> Unit,
     onSave: (GeofenceZone) -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val context = androidx.compose.ui.platform.LocalContext.current
-    val fallbackLat = initialZone?.latitude ?: currentLocation?.latitude ?: -0.5947
-    val fallbackLon = initialZone?.longitude ?: currentLocation?.longitude ?: 30.5998
+    val usableMapBounds = currentMapBounds?.takeIf { it.isUsableMapCenter() }
+    val fallbackLat: Double? = initialZone?.latitude ?: currentLocation?.latitude ?: usableMapBounds?.centerLatitude
+    val fallbackLon: Double? = initialZone?.longitude ?: currentLocation?.longitude ?: usableMapBounds?.centerLongitude
 
     var name by remember(draft?.latitude, draft?.longitude, preset?.name, initialZone?.id, isNew) {
         mutableStateOf(
-            draft?.name ?: preset?.name ?: initialZone?.name ?: "MUST Safe Perimeter"
+            draft?.name ?: preset?.name ?: initialZone?.name ?: "Safe Zone"
         )
     }
 
@@ -984,7 +1021,7 @@ private fun GeofenceEditDialog(
 
     var selectedCategory by remember(draft?.latitude, draft?.longitude, preset?.name, initialZone?.id, isNew) {
         mutableStateOf(
-            draft?.category ?: preset?.category ?: initialZone?.category ?: GeofenceCategory.CAMPUS
+            draft?.category ?: preset?.category ?: initialZone?.category ?: GeofenceCategory.SAFE_ZONE
         )
     }
 
@@ -994,15 +1031,18 @@ private fun GeofenceEditDialog(
         )
     }
 
+    val initialLatValue = draft?.latitude ?: preset?.latitude ?: initialZone?.latitude ?: fallbackLat
+    val initialLonValue = draft?.longitude ?: preset?.longitude ?: initialZone?.longitude ?: fallbackLon
+
     var lat by remember(draft?.latitude, draft?.longitude, preset?.name, initialZone?.id, isNew) {
         mutableStateOf(
-            String.format(Locale.US, "%.5f", draft?.latitude ?: preset?.latitude ?: initialZone?.latitude ?: fallbackLat)
+            initialLatValue?.let { String.format(Locale.US, "%.5f", it) } ?: ""
         )
     }
 
     var lon by remember(draft?.latitude, draft?.longitude, preset?.name, initialZone?.id, isNew) {
         mutableStateOf(
-            String.format(Locale.US, "%.5f", draft?.longitude ?: preset?.longitude ?: initialZone?.longitude ?: fallbackLon)
+            initialLonValue?.let { String.format(Locale.US, "%.5f", it) } ?: ""
         )
     }
 
@@ -1193,8 +1233,8 @@ private fun GeofenceEditDialog(
                                 if (onPickOnMap != null) {
                                     TextButton(
                                         onClick = {
-                                            val pickLat = if (isLatValid && parsedLat != null) parsedLat else fallbackLat
-                                            val pickLon = if (isLonValid && parsedLon != null) parsedLon else fallbackLon
+                                            val pickLat = if (isLatValid && parsedLat != null) parsedLat else (fallbackLat ?: 0.0)
+                                            val pickLon = if (isLonValid && parsedLon != null) parsedLon else (fallbackLon ?: 0.0)
                                             onPickOnMap(
                                                 TrackerViewModel.GeofencePickDraft(
                                                     isNew = isNew,
@@ -1246,6 +1286,8 @@ private fun GeofenceEditDialog(
                             }
                         }
 
+                        val showLatError = lat.isNotBlank() && (!isLatValid || !isNotNullIsland)
+                        val showLonError = lon.isNotBlank() && (!isLonValid || !isNotNullIsland)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1254,7 +1296,7 @@ private fun GeofenceEditDialog(
                                 value = lat,
                                 onValueChange = { lat = it },
                                 label = { Text("Latitude") },
-                                isError = !isLatValid || !isNotNullIsland,
+                                isError = showLatError,
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                                 keyboardActions = KeyboardActions(
@@ -1267,7 +1309,7 @@ private fun GeofenceEditDialog(
                                 value = lon,
                                 onValueChange = { lon = it },
                                 label = { Text("Longitude") },
-                                isError = !isLonValid || !isNotNullIsland,
+                                isError = showLonError,
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                                 keyboardActions = KeyboardActions(
@@ -1277,7 +1319,14 @@ private fun GeofenceEditDialog(
                                 modifier = Modifier.weight(1f)
                             )
                         }
-                        if (!areCoordsValid) {
+                        if (lat.isBlank() || lon.isBlank()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Tap 'Pick on Map' or 'Use GPS Fix', or enter WGS84 coordinates.",
+                                fontSize = 10.sp,
+                                color = colorScheme.onSurfaceVariant
+                            )
+                        } else if (!areCoordsValid) {
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = "Enter valid WGS84 coordinates (Lat -90..90, Lon -180..180, non-zero).",

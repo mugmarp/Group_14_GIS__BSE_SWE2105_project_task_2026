@@ -78,6 +78,8 @@ fun SettingsScreen(
     onNavigateBack: () -> Unit,
     groupViewModel: GroupViewModel? = null,
     onJumpToOfflineRegion: ((MapFocusTarget) -> Unit)? = null,
+    initialCategory: SettingsCategory? = null,
+    onConsumeInitialCategory: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -90,7 +92,13 @@ fun SettingsScreen(
     val currentMapBounds by viewModel.currentMapBoundingBox.collectAsState()
 
     val scope = rememberCoroutineScope()
-    var activeCategory by rememberSaveable { mutableStateOf<SettingsCategory?>(null) }
+    var activeCategory by rememberSaveable { mutableStateOf<SettingsCategory?>(initialCategory) }
+    LaunchedEffect(initialCategory) {
+        if (initialCategory != null) {
+            activeCategory = initialCategory
+            onConsumeInitialCategory?.invoke()
+        }
+    }
     var showOfflineMapsDialog by remember { mutableStateOf(false) }
     var showBgSettingsDialog by remember { mutableStateOf(false) }
     var showProtectionSignInDialog by remember { mutableStateOf(false) }
@@ -236,7 +244,7 @@ fun SettingsScreen(
                 }
                 val cellKeyBadge = when {
                     settings.openCellIdApiKey.isNotBlank() -> "Override"
-                    BuildConfig.OPENCELLID_API_KEY.isNotBlank() -> "Secret Active"
+                    BuildConfig.OPENCELLID_API_KEY.isNotBlank() -> "Key Active"
                     else -> "Fallback"
                 }
                 val cellKeyTone = when {

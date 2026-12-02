@@ -155,7 +155,7 @@ fun PlaceSearchDialog(
                             onValueChange = onQueryChange,
                             placeholder = {
                                 Text(
-                                    text = "Search place, campus, DD/DMS coords...",
+                                    text = "Search place, address, DD/DMS coords...",
                                     fontSize = 13.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -273,7 +273,7 @@ fun PlaceSearchDialog(
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
                                 text = when {
-                                    query.isBlank() -> "Type any place name, address, Safe Zone, or paste coordinates (e.g. -0.6155, 30.6564)."
+                                    query.isBlank() -> "Type any place name, address, Safe Zone, or paste DD/DMS coordinates."
                                     isSearchingOnline -> "Searching OpenStreetMap & local cache..."
                                     !isNetworkOnline && offlineRegionsCount == 0 -> "No local match offline. Download an Offline Map Region while online to pre-cache POIs, or enter DD/DMS coordinates."
                                     !isNetworkOnline -> "No match in Safe Zones or $offlinePlacesCount cached POIs. Connect to search wider OpenStreetMap."
