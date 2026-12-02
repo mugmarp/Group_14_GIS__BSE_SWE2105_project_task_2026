@@ -1415,7 +1415,8 @@ internal fun UpdatesInfoSettingsPage(
                 Text(
                     text = "Engine: Fused + GNSS + Cellular Fallback (No Mock Injection)\n" +
                         "Offline Storage: SQLite Room Local Ledger + OSMDroid Cache\n" +
-                        "Privacy & Security: Google Sign-In Gate + Zero-Trust Cloud Rules",
+                        "Privacy & Security: Google Sign-In Gate + Zero-Trust Cloud Rules\n" +
+                        "Engineering Credit: Built by BSE Group 14",
                     fontSize = 11.sp,
                     color = colorScheme.onSurfaceVariant,
                     lineHeight = 17.sp

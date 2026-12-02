@@ -48,7 +48,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.Group as OutlinedGroup
@@ -116,7 +116,7 @@ enum class Screen(val title: String, val testTag: String) {
     GROUPS("Devices & Tracking Groups", "nav_groups"),
     GEOFENCE("Safe Zones & Geofencing", "nav_geofence"),
     HISTORY("Saved Trails & Exports", "nav_history"),
-    RESEARCH("SWE2105 Research Analysis", "nav_research"),
+    RESEARCH("Telemetry Lab & Field Advisor", "nav_research"),
     SETTINGS("Telemetry Settings", "nav_settings")
 }
 
@@ -913,13 +913,13 @@ fun MainAppScreen(
 
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    // Card 3: SWE2105 Research Paper
+                    // Card 3: Telemetry Lab & Field Advisor
                     MenuNavigationCard(
-                        title = "SWE2105 Research & Comparison",
-                        subtitle = "Option 1 (IP) vs Option 2 (GPS/Cell) & Uganda legal framework",
-                        badgeText = "Report",
+                        title = "Telemetry Lab & Field Advisor",
+                        subtitle = "GNSS vs cell benchmarks, positioning tech & field advisor",
+                        badgeText = "Lab",
                         badgeColor = colorScheme.tertiary,
-                        icon = { Icon(Icons.Default.School, contentDescription = null, tint = colorScheme.tertiary, modifier = Modifier.size(22.dp)) },
+                        icon = { Icon(Icons.Default.Analytics, contentDescription = null, tint = colorScheme.tertiary, modifier = Modifier.size(22.dp)) },
                         onClick = {
                             scope.launch {
                                 try {
@@ -966,7 +966,7 @@ fun MainAppScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "BSE Group 14 • GIS Task",
+                            text = "GeoTrace v${BuildConfig.VERSION_NAME}",
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             color = colorScheme.onSurfaceVariant

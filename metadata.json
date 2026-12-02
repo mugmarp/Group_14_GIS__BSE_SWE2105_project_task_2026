@@ -1,6 +1,6 @@
 {
   "name": "GeoTrace",
-  "description": "GeoTrace: Real-time GPS and cellular location tracking app with live trail recording, cell tower triangulation diagnostics, academic geofencing, and GPX/KML/CSV export.",
+  "description": "GeoTrace: Real-time GPS and cellular location tracking app with live trail recording, cell tower triangulation diagnostics, smart geofencing, and GPX/KML/CSV export.",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
