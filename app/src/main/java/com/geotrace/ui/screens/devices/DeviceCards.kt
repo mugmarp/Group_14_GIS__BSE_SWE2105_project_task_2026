@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Devices
@@ -24,7 +25,6 @@ import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.NearMe
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -276,7 +276,7 @@ fun MemberCard(
                                 .testTag("ring_member_own_${member.deviceId.ifBlank { member.id }}")
                         ) {
                             Icon(
-                                Icons.Default.VolumeUp,
+                                Icons.AutoMirrored.Filled.VolumeUp,
                                 contentDescription = "Ring ${member.displayName}",
                                 modifier = Modifier.size(16.dp)
                             )
@@ -465,7 +465,7 @@ fun PersonalDeviceCard(
                             .testTag("ring_device_${device.deviceId}")
                     ) {
                         Icon(
-                            Icons.Default.VolumeUp,
+                            Icons.AutoMirrored.Filled.VolumeUp,
                             contentDescription = "Ring Device",
                             modifier = Modifier.size(16.dp)
                         )
@@ -694,7 +694,9 @@ fun GroupRowCard(
                     OutlinedButton(
                         onClick = onSelect,
                         shape = CircleShape,
-                        modifier = Modifier.heightIn(min = 48.dp)
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("select_group_${group.id}")
                     ) {
                         Text("Select", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }

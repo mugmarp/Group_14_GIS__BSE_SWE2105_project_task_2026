@@ -427,7 +427,9 @@ fun OfflineMapsDialog(
                                 }
                                 TextButton(
                                     onClick = { viewModel.clearOfflineDownloadError() },
-                                    modifier = Modifier.heightIn(min = 48.dp)
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("offline_error_dismiss_btn")
                                 ) {
                                     Text("Dismiss", fontSize = 11.sp)
                                 }
@@ -458,7 +460,9 @@ fun OfflineMapsDialog(
                                 }
                                 TextButton(
                                     onClick = { viewModel.clearOfflinePoiStatus() },
-                                    modifier = Modifier.heightIn(min = 48.dp)
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("offline_poi_status_dismiss_btn")
                                 ) {
                                     Text("OK", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 }
@@ -489,7 +493,9 @@ fun OfflineMapsDialog(
                                 }
                                 TextButton(
                                     onClick = { viewModel.clearOfflineRoutingStatus() },
-                                    modifier = Modifier.heightIn(min = 48.dp)
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("offline_routing_status_dismiss_btn")
                                 ) {
                                     Text("OK", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 }
@@ -959,7 +965,9 @@ fun OfflineMapsDialog(
                     },
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(containerColor = colorScheme.error),
-                    modifier = Modifier.heightIn(min = 48.dp)
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("clear_cache_confirm_btn")
                 ) {
                     Text("Clear All")
                 }

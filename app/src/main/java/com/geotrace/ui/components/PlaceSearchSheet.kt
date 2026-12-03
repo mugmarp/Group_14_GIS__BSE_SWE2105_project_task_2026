@@ -173,7 +173,9 @@ fun PlaceSearchDialog(
                                 if (query.isNotEmpty()) {
                                     IconButton(
                                         onClick = { onQueryChange("") },
-                                        modifier = Modifier.testTag("search_clear_btn")
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .testTag("search_clear_btn")
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.Clear,

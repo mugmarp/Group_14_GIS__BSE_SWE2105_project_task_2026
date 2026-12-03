@@ -78,6 +78,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -854,7 +855,10 @@ internal fun CellularEngineSettingsPage(
                         Text(
                             text = "Clear Offline Cache ($cachedCellTowerCount towers • $cachedLocationFixCount fixes)",
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -1031,6 +1035,7 @@ internal fun ProtectionAlertsSettingsPage(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
+                                .testTag("settings_bg_location_btn")
                         ) {
                             Text("Grant 'Allow All The Time' Location", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
@@ -1122,7 +1127,8 @@ internal fun ProtectionAlertsSettingsPage(
                                 }
                             }
                         }
-                    }
+                    },
+                    testTag = "settings_geofence_alerts_switch"
                 )
 
                 geofenceApiStatus.errorMessage?.let { err ->
@@ -1299,7 +1305,14 @@ internal fun UpdatesInfoSettingsPage(
                                         .heightIn(min = 48.dp)
                                         .testTag("download_update_btn")
                                 ) {
-                                    Text("Download APK (${status.info.apkFileName})", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        text = "Download APK (${status.info.apkFileName})",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             }
                         }
@@ -1372,6 +1385,7 @@ internal fun UpdatesInfoSettingsPage(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
+                                .testTag("settings_install_perm_btn")
                         ) {
                             Text("Allow Unknown Apps to Install APK", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }

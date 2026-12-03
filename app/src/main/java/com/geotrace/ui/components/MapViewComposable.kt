@@ -95,7 +95,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -2508,7 +2508,9 @@ fun MapViewComposable(
                                     isInspectingHistoryTrail -> onClearInspectedTrail?.invoke()
                                 }
                             },
-                            modifier = Modifier.size(48.dp)
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("dismiss_marker_inspect_btn")
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Close,

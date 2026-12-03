@@ -40,10 +40,10 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddAPhoto
 import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
@@ -546,7 +546,9 @@ fun HistoryScreen(
                                 }
                                 IconButton(
                                     onClick = { viewModel.clearImportedRoute() },
-                                    modifier = Modifier.size(48.dp)
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("history_clear_imported_route_btn")
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Close,
@@ -621,7 +623,9 @@ fun HistoryScreen(
                                 label = { Text("No Trip ($unassignedCount)", fontSize = 11.sp) },
                                 shape = CircleShape,
                                 colors = tripChipColors,
-                                modifier = Modifier.heightIn(min = 48.dp)
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("trip_filter_unassigned")
                             )
                         }
                         OutlinedButton(
@@ -769,7 +773,7 @@ fun HistoryScreen(
                                                     maxLines = 1
                                                 )
                                                 Icon(
-                                                    imageVector = Icons.Default.ChevronRight,
+                                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                                     contentDescription = null,
                                                     tint = colorScheme.tertiary,
                                                     modifier = Modifier.size(11.dp)
@@ -946,7 +950,12 @@ fun HistoryScreen(
                             },
                             trailingIcon = if (historyQuery.isNotEmpty()) {
                                 {
-                                    IconButton(onClick = { historyQuery = "" }) {
+                                    IconButton(
+                                        onClick = { historyQuery = "" },
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .testTag("history_clear_search_btn")
+                                    ) {
                                         Icon(
                                             Icons.Default.Close,
                                             contentDescription = "Clear trail search",
@@ -1234,7 +1243,9 @@ fun HistoryScreen(
                                     editWpPhotoUriInput = null
                                     editWpRemovePhoto = true
                                 },
-                                modifier = Modifier.size(48.dp)
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("edit_wp_remove_photo_btn")
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Delete,
@@ -1346,6 +1357,7 @@ fun HistoryScreen(
                             .padding(16.dp)
                             .size(48.dp)
                             .background(colorScheme.surface.copy(alpha = 0.85f), CircleShape)
+                            .testTag("close_history_photo_dialog_btn")
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
@@ -2159,7 +2171,9 @@ fun HistoryScreen(
                                     editPlacePhotoUriInput = null
                                     editPlaceRemovePhoto = true
                                 },
-                                modifier = Modifier.size(48.dp)
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("edit_place_remove_photo_btn")
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Delete,
@@ -2411,6 +2425,7 @@ private fun TrailWaypointsDialog(
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .heightIn(min = 48.dp)
+                                                .testTag("wp_edit_btn_${wp.id}")
                                         ) {
                                             Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(15.dp))
                                             Spacer(modifier = Modifier.width(4.dp))
@@ -2418,7 +2433,9 @@ private fun TrailWaypointsDialog(
                                         }
                                         IconButton(
                                             onClick = { onCopyCoordinates(wp) },
-                                            modifier = Modifier.size(48.dp)
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .testTag("wp_copy_btn_${wp.id}")
                                         ) {
                                             Icon(
                                                 Icons.Default.ContentCopy,
@@ -2429,7 +2446,9 @@ private fun TrailWaypointsDialog(
                                         }
                                         IconButton(
                                             onClick = { onDeleteWaypoint(wp) },
-                                            modifier = Modifier.size(48.dp)
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .testTag("wp_delete_btn_${wp.id}")
                                         ) {
                                             Icon(
                                                 Icons.Default.Delete,
@@ -3259,7 +3278,9 @@ private fun SavedPlacesManagerDialog(
                             {
                                 IconButton(
                                     onClick = { onSearchQueryChange("") },
-                                    modifier = Modifier.size(48.dp)
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("saved_places_clear_search_btn")
                                 ) {
                                     Icon(Icons.Default.Close, contentDescription = "Clear search", modifier = Modifier.size(16.dp))
                                 }

@@ -79,6 +79,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -434,7 +435,9 @@ fun RoutePreviewCard(
                                     Text(
                                         text = if (offlineProgress.isDownloading) "Caching..." else "Cache Corridor",
                                         fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
@@ -526,7 +529,10 @@ fun TopTurnManeuverBanner(
                 .clip(RoundedCornerShape(22.dp))
                 .then(
                     if (!navState.hasArrived && onExpandSteps != null) {
-                        Modifier.clickable { onExpandSteps() }
+                        Modifier.clickable(
+                            onClickLabel = "Show turn-by-turn steps",
+                            role = Role.Button
+                        ) { onExpandSteps() }
                     } else Modifier
                 )
         ) {

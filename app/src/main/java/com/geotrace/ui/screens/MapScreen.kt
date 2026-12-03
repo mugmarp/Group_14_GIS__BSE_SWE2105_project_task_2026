@@ -45,6 +45,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.AddAPhoto
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Balance
@@ -79,7 +80,6 @@ import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.WbSunny
@@ -907,6 +907,7 @@ fun MapScreen(
                                     ),
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
                                         .clip(RoundedCornerShape(16.dp))
                                         .then(
                                             if (hasFix) {
@@ -1451,7 +1452,7 @@ fun MapScreen(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Undo,
+                                imageVector = Icons.AutoMirrored.Filled.Undo,
                                 contentDescription = "Backtrack Active Trail",
                                 tint = if (isBacktrackingActiveTrail) colorScheme.tertiary else colorScheme.secondary,
                                 modifier = Modifier.size(14.dp)
@@ -2510,7 +2511,9 @@ fun MapScreen(
                         if (waypointPhotoUriInput != null) {
                             IconButton(
                                 onClick = { waypointPhotoUriInput = null },
-                                modifier = Modifier.size(48.dp)
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("waypoint_remove_photo_btn")
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Delete,
@@ -2709,7 +2712,9 @@ fun MapScreen(
                         if (savePlacePhotoUriInput != null) {
                             IconButton(
                                 onClick = { savePlacePhotoUriInput = null },
-                                modifier = Modifier.size(48.dp)
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("save_place_remove_photo_btn")
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Delete,
@@ -3199,6 +3204,7 @@ fun MapScreen(
                         border = BorderStroke(1.dp, if (devStale) customColors.warning.copy(alpha = 0.5f) else customColors.fleetAccent.copy(alpha = 0.45f)),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 56.dp)
                             .clip(RoundedCornerShape(20.dp))
                             .clickable {
                                 showDevicesSheet = false
@@ -3311,6 +3317,7 @@ fun MapScreen(
                         border = BorderStroke(1.dp, colorScheme.tertiary.copy(alpha = 0.55f)),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 56.dp)
                             .clip(RoundedCornerShape(20.dp))
                             .clickable {
                                 showDevicesSheet = false
@@ -3439,7 +3446,9 @@ fun MapScreen(
                                         viewModel.saveParkedSpot(spot.latitude, spot.longitude, trimmed, spot.note)
                                         Toast.makeText(context, "Renamed pin to $trimmed", Toast.LENGTH_SHORT).show()
                                     },
-                                    modifier = Modifier.testTag("park_dialog_save_name_btn")
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("park_dialog_save_name_btn")
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Check,
