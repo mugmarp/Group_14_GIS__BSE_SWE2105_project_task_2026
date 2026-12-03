@@ -83,6 +83,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -456,18 +457,18 @@ fun MapViewComposable(
     var liveMapOrientation by remember { mutableStateOf(initialMapOrientation) }
     var liveZoomLevel by remember { mutableStateOf(initialMapZoom ?: 16.5) }
     var liveCenterLat by remember { mutableStateOf(initialMapCenter?.latitude ?: currentLocation?.latitude ?: fallbackCachedCenter?.latitude ?: 0.0) }
-    var isHeadingUpPausedByUser by remember { mutableStateOf(false) }
-    var isNavOverviewMode by remember { mutableStateOf(false) }
-    var lastNavRouteCameraId by remember { mutableStateOf<String?>(null) }
+    var isHeadingUpPausedByUser by rememberSaveable { mutableStateOf(false) }
+    var isNavOverviewMode by rememberSaveable { mutableStateOf(false) }
+    var lastNavRouteCameraId by rememberSaveable { mutableStateOf<String?>(null) }
     val orientationAnimatorHolder = remember { arrayOfNulls<ValueAnimator>(1) }
     var inspectCardHeightPx by remember { mutableIntStateOf(0) }
     var mapContainerWidthPx by remember { mutableIntStateOf(0) }
     var mapContainerHeightPx by remember { mutableIntStateOf(0) }
-    var showLayerMenu by remember { mutableStateOf(false) }
+    var showLayerMenu by rememberSaveable { mutableStateOf(false) }
     var selectedMarkerInfo by remember { mutableStateOf<MarkerInspectData?>(null) }
     var droppedInspectPin by remember { mutableStateOf<GeoPoint?>(null) }
     var inspectCoordsCopied by remember { mutableStateOf(false) }
-    var expandedInspectPhotoPath by remember { mutableStateOf<String?>(null) }
+    var expandedInspectPhotoPath by rememberSaveable { mutableStateOf<String?>(null) }
     var localHandledFocusMs by remember(lastHandledFocusMs) { mutableStateOf(lastHandledFocusMs) }
     var localHandledSearchMs by remember(lastHandledSearchMs) { mutableStateOf(lastHandledSearchMs) }
     var localHandledTrailKey by remember(lastHandledInspectedTrail) { mutableStateOf(lastHandledInspectedTrail) }

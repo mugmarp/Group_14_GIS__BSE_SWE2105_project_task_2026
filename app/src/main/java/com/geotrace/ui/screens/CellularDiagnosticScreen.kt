@@ -597,7 +597,7 @@ private fun OpenCellIdStatusCard(
                 ) {
                     Icon(Icons.Default.Settings, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Open Cellular Engine Settings (Override)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Open Cellular Engine Settings", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }

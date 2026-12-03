@@ -1,6 +1,7 @@
 package com.geotrace
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -72,7 +73,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -109,6 +112,9 @@ import com.geotrace.ui.theme.JetBrainsMonoFontFamily
 import com.geotrace.ui.theme.LocalCustomColors
 import com.geotrace.viewmodel.GroupViewModel
 import com.geotrace.viewmodel.TrackerViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 enum class Screen(val title: String, val testTag: String) {
@@ -123,11 +129,37 @@ enum class Screen(val title: String, val testTag: String) {
 
 class MainActivity : ComponentActivity() {
 
+    companion object {
+        const val EXTRA_NAV_TARGET_SCREEN = "com.geotrace.EXTRA_NAV_TARGET_SCREEN"
+    }
+
     private val viewModel: TrackerViewModel by viewModels()
     private val groupViewModel: GroupViewModel by viewModels()
+    private val _pendingDeepLinkScreen = MutableStateFlow<Screen?>(null)
+    private val pendingDeepLinkScreen: StateFlow<Screen?> = _pendingDeepLinkScreen.asStateFlow()
+
+    private fun handleDeepLinkIntent(intent: Intent?) {
+        val rawScreen = intent?.getStringExtra(EXTRA_NAV_TARGET_SCREEN)?.trim()
+        if (!rawScreen.isNullOrEmpty()) {
+            val target = runCatching { Screen.valueOf(rawScreen) }.getOrNull()
+            if (target != null) {
+                _pendingDeepLinkScreen.value = target
+            }
+            intent.removeExtra(EXTRA_NAV_TARGET_SCREEN)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleDeepLinkIntent(intent)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null || intent?.hasExtra(EXTRA_NAV_TARGET_SCREEN) == true) {
+            handleDeepLinkIntent(intent)
+        }
         lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
             override fun onStart(owner: androidx.lifecycle.LifecycleOwner) {
                 viewModel.setUiForeground(true)
@@ -173,7 +205,13 @@ class MainActivity : ComponentActivity() {
                 )
             }
             GISTrackerTheme(darkTheme = useDarkTheme) {
-                MainAppScreen(viewModel = viewModel, groupViewModel = groupViewModel)
+                val deepLinkTarget by pendingDeepLinkScreen.collectAsState()
+                MainAppScreen(
+                    viewModel = viewModel,
+                    groupViewModel = groupViewModel,
+                    deepLinkScreen = deepLinkTarget,
+                    onConsumeDeepLinkScreen = { _pendingDeepLinkScreen.value = null }
+                )
             }
         }
     }
@@ -183,14 +221,24 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun MainAppScreen(
     viewModel: TrackerViewModel,
-    groupViewModel: GroupViewModel
+    groupViewModel: GroupViewModel,
+    deepLinkScreen: Screen? = null,
+    onConsumeDeepLinkScreen: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val colorScheme = MaterialTheme.colorScheme
     val customColors = LocalCustomColors.current
     val scope = rememberCoroutineScope()
 
+    val stateHolder = rememberSaveableStateHolder()
+    val backStackSaver = remember {
+        listSaver<List<Screen>, String>(
+            save = { list -> list.map { it.name } },
+            restore = { names -> names.mapNotNull { runCatching { Screen.valueOf(it) }.getOrNull() } }
+        )
+    }
     var currentScreen by rememberSaveable { mutableStateOf(Screen.MAP) }
+    var backStack by rememberSaveable(stateSaver = backStackSaver) { mutableStateOf(emptyList()) }
     var requestedSettingsCategory by rememberSaveable { mutableStateOf<SettingsCategory?>(null) }
     var showMenuSheet by rememberSaveable { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -204,28 +252,53 @@ fun MainAppScreen(
     val activeGroup by groupViewModel.activeGroup.collectAsState()
     val isRingingAlarm by groupViewModel.isRingingAlarm.collectAsState()
     val ringCallerName by groupViewModel.ringCallerName.collectAsState()
-
-    // Handle Back Press: Close menu bottom sheet if open, cancel geofence pick if active, or return to Map screen
     val isPickingGeofenceCenter by viewModel.isPickingGeofenceCenter.collectAsState()
-    if (showMenuSheet) {
-        BackHandler {
-            scope.launch {
-                try {
-                    sheetState.hide()
-                } finally {
-                    showMenuSheet = false
-                }
-            }
-        }
-    } else if (currentScreen == Screen.MAP && isPickingGeofenceCenter) {
-        BackHandler {
+
+    fun navigateTo(
+        target: Screen,
+        clearToMapRoot: Boolean = false,
+        preserveOriginOnStack: Boolean = false
+    ) {
+        if (isPickingGeofenceCenter && target != Screen.MAP && target != Screen.GEOFENCE) {
             groupViewModel.clearMapFocusTarget()
             viewModel.cancelMapPick()
-            currentScreen = Screen.GEOFENCE
         }
-    } else if (currentScreen != Screen.MAP) {
-        BackHandler {
+        if (target == currentScreen) {
+            if (clearToMapRoot && target == Screen.MAP) {
+                backStack = emptyList()
+            }
+            return
+        }
+        if ((clearToMapRoot || target == Screen.MAP) && !preserveOriginOnStack) {
+            backStack = emptyList()
+            currentScreen = target
+        } else {
+            backStack = (backStack + currentScreen).takeLast(12)
+            currentScreen = target
+        }
+    }
+
+    fun popBack() {
+        if (backStack.isNotEmpty()) {
+            val prev = backStack.last()
+            backStack = backStack.dropLast(1)
+            currentScreen = prev
+        } else if (currentScreen != Screen.MAP) {
             currentScreen = Screen.MAP
+        }
+    }
+
+    LaunchedEffect(deepLinkScreen) {
+        val target = deepLinkScreen ?: return@LaunchedEffect
+        showMenuSheet = false
+        navigateTo(target, clearToMapRoot = (target == Screen.MAP))
+        onConsumeDeepLinkScreen()
+    }
+
+    // Fallback BackHandler for screens without their own inner BackHandler
+    if (currentScreen != Screen.MAP && !showMenuSheet) {
+        BackHandler {
+            popBack()
         }
     }
 
@@ -315,9 +388,9 @@ fun MainAppScreen(
 
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
-        // Compact 48dp Bottom Bar (Map & Devices) — height strictly preserved, crisp clipped 24dp top-border radius
+        // Compact 48dp Bottom Bar (Map & Devices) — hidden during Geofence Map-Pick mode so user cannot stray
         bottomBar = {
-            if (currentScreen == Screen.MAP || currentScreen == Screen.GROUPS) {
+            if ((currentScreen == Screen.MAP && !isPickingGeofenceCenter) || currentScreen == Screen.GROUPS) {
                 val navShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
                 val navTopBorderColor = colorScheme.outlineVariant.copy(alpha = 0.7f)
                 Surface(
@@ -407,7 +480,7 @@ fun MainAppScreen(
                                         .weight(1f)
                                         .heightIn(min = 48.dp)
                                         .clip(CircleShape)
-                                        .clickable { currentScreen = screen }
+                                        .clickable { navigateTo(screen, clearToMapRoot = (screen == Screen.MAP)) }
                                         .testTag(if (screen == Screen.MAP) "nav_bottom_map" else "nav_bottom_groups"),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -459,204 +532,214 @@ fun MainAppScreen(
                     bottom = if (currentScreen == Screen.MAP) 0.dp else mapBottomOverlayPadding
                 )
         ) {
-            when (currentScreen) {
-                Screen.MAP -> MapScreen(
-                    viewModel = viewModel,
-                    groupViewModel = groupViewModel,
-                    bottomOverlayPadding = mapBottomOverlayPadding,
-                    onOpenMenu = {
-                        scope.launch {
-                            showMenuSheet = true
-                            sheetState.show()
-                        }
-                    },
-                    onNavigateToGroups = {
-                        currentScreen = Screen.GROUPS
-                    },
-                    onReturnToGeofence = {
-                        currentScreen = Screen.GEOFENCE
-                    }
-                )
-                Screen.CELLULAR -> CellularDiagnosticScreen(
-                    viewModel = viewModel,
-                    onNavigateBack = { currentScreen = Screen.MAP },
-                    onOpenMenu = {
-                        scope.launch {
-                            showMenuSheet = true
-                            sheetState.show()
-                        }
-                    },
-                    onLocateTowerOnMap = { towerLoc ->
-                        viewModel.clearInspectedTrail()
-                        viewModel.clearSelectedSearchPin()
-                        if (!settings.showCellTowerPin) {
-                            viewModel.toggleCellTowerPin(true)
-                        }
-                        groupViewModel.focusMapOnTarget(
-                            com.geotrace.model.MapFocusTarget(
-                                id = "cell_mast_${towerLoc.cellId}_${towerLoc.lac}",
-                                label = "${towerLoc.operatorName} (${towerLoc.radioType} Mast)",
-                                latitude = towerLoc.latitude,
-                                longitude = towerLoc.longitude,
-                                subtitle = "CID ${towerLoc.cellId} • LAC ${towerLoc.lac} • ~${towerLoc.rangeMeters.toInt()}m radius",
-                                targetZoom = 15.4
-                            )
-                        )
-                        currentScreen = Screen.MAP
-                    },
-                    onOpenSettings = {
-                        currentScreen = Screen.SETTINGS
-                    }
-                )
-                Screen.GROUPS -> GroupScreen(
-                    groupViewModel = groupViewModel,
-                    currentLocation = currentLocation,
-                    speedUnit = settings.speedUnit,
-                    onLocateOnMap = { target ->
-                        viewModel.clearInspectedTrail()
-                        viewModel.clearSelectedSearchPin()
-                        groupViewModel.focusMapOnTarget(target)
-                        currentScreen = Screen.MAP
-                    }
-                )
-                Screen.GEOFENCE -> GeofenceScreen(
-                    viewModel = viewModel,
-                    onNavigateBack = { currentScreen = Screen.MAP },
-                    onPickOnMap = { draft ->
-                        viewModel.clearInspectedTrail()
-                        viewModel.clearSelectedSearchPin()
-                        viewModel.beginMapPickForGeofence(draft)
-                        if (draft.latitude != 0.0 || draft.longitude != 0.0) {
-                            groupViewModel.focusMapOnTarget(
-                                com.geotrace.model.MapFocusTarget(
-                                    id = draft.zoneId ?: "draft_pick",
-                                    label = draft.name,
-                                    latitude = draft.latitude,
-                                    longitude = draft.longitude,
-                                    subtitle = "Tap exact rooftop or gate to update coordinates"
-                                )
-                            )
-                        }
-                        currentScreen = Screen.MAP
-                    },
-                    onLocateOnMap = { zone ->
-                        viewModel.clearInspectedTrail()
-                        viewModel.clearSelectedSearchPin()
-                        groupViewModel.focusMapOnTarget(
-                            com.geotrace.model.MapFocusTarget(
-                                id = zone.id,
-                                label = zone.name,
-                                latitude = zone.latitude,
-                                longitude = zone.longitude,
-                                subtitle = "${zone.category.label} • ${zone.radiusMeters.toInt()}m perimeter",
-                                targetZoom = if (zone.radiusMeters >= 500f) 15.2 else 16.5
-                            )
-                        )
-                        currentScreen = Screen.MAP
-                    }
-                )
-                Screen.HISTORY -> HistoryScreen(
-                    viewModel = viewModel,
-                    onNavigateBack = { currentScreen = Screen.MAP },
-                    onViewTrailOnMap = { session ->
-                        viewModel.inspectSessionOnMap(session) { hasData ->
-                            if (hasData) {
-                                viewModel.clearSelectedSearchPin()
-                                groupViewModel.clearMapFocusTarget()
-                                currentScreen = Screen.MAP
-                            } else {
-                                android.widget.Toast.makeText(
-                                    context,
-                                    "No coordinates logged in this trail yet.",
-                                    android.widget.Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                        }
-                    }
-                )
-                Screen.RESEARCH -> ResearchAnalysisScreen(
-                    viewModel = viewModel,
-                    onNavigateBack = { currentScreen = Screen.MAP },
-                    onOpenCellularSettings = {
-                        requestedSettingsCategory = SettingsCategory.CELLULAR_ENGINE
-                        currentScreen = Screen.SETTINGS
-                    }
-                )
-                Screen.SETTINGS -> SettingsScreen(
-                    viewModel = viewModel,
-                    onNavigateBack = { currentScreen = Screen.MAP },
-                    groupViewModel = groupViewModel,
-                    initialCategory = requestedSettingsCategory,
-                    onConsumeInitialCategory = { requestedSettingsCategory = null },
-                    onJumpToOfflineRegion = { target ->
-                        viewModel.clearInspectedTrail()
-                        viewModel.clearSelectedSearchPin()
-                        groupViewModel.focusMapOnTarget(target)
-                        currentScreen = Screen.MAP
-                    }
-                )
-            }
-
-            // Urgent Full-Width Overlay when a Find/Ring Alarm is Active on this Device
-            if (isRingingAlarm) {
-                Surface(
-                    color = colorScheme.errorContainer,
-                    border = BorderStroke(2.dp, colorScheme.error),
-                    shape = RoundedCornerShape(24.dp),
-                    shadowElevation = 10.dp,
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .adaptiveContentWidth()
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp)
-                        .testTag("find_alarm_banner")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+            Column(modifier = Modifier.fillMaxSize()) {
+                // Urgent Full-Width Banner stacked cleanly above screen chrome when a Find/Ring Alarm is active
+                if (isRingingAlarm) {
+                    Surface(
+                        color = colorScheme.errorContainer,
+                        border = BorderStroke(2.dp, colorScheme.error),
+                        shape = RoundedCornerShape(24.dp),
+                        shadowElevation = 10.dp,
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .adaptiveContentWidth()
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                            .testTag("find_alarm_banner")
                     ) {
                         Row(
+                            modifier = Modifier.padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Icon(
-                                Icons.Default.NotificationsActive,
-                                contentDescription = "Find Device Alarm Active",
-                                tint = colorScheme.error,
-                                modifier = Modifier.size(28.dp)
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column {
-                                Text(
-                                    text = "DEVICE FIND ALARM",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = colorScheme.error
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    Icons.Default.NotificationsActive,
+                                    contentDescription = "Find Device Alarm Active",
+                                    tint = colorScheme.error,
+                                    modifier = Modifier.size(28.dp)
                                 )
-                                Text(
-                                    text = "Triggered by ${ringCallerName ?: "Remote Device"}",
-                                    fontSize = 11.sp,
-                                    color = colorScheme.onErrorContainer
-                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column {
+                                    Text(
+                                        text = "DEVICE FIND ALARM",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colorScheme.error
+                                    )
+                                    Text(
+                                        text = "Triggered by ${ringCallerName ?: "Remote Device"}",
+                                        fontSize = 11.sp,
+                                        color = colorScheme.onErrorContainer
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            androidx.compose.material3.Button(
+                                onClick = { groupViewModel.stopRingingAlarm() },
+                                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                                    containerColor = colorScheme.error,
+                                    contentColor = colorScheme.onError
+                                ),
+                                shape = CircleShape,
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("stop_find_alarm_btn")
+                            ) {
+                                Text("Stop Alarm", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                             }
                         }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        androidx.compose.material3.Button(
-                            onClick = { groupViewModel.stopRingingAlarm() },
-                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-                                containerColor = colorScheme.error,
-                                contentColor = colorScheme.onError
-                            ),
-                            shape = CircleShape,
-                            modifier = Modifier.heightIn(min = 48.dp).testTag("stop_find_alarm_btn")
-                        ) {
-                            Text("Stop Alarm", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+                }
+
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    stateHolder.SaveableStateProvider(key = currentScreen.name) {
+                        when (currentScreen) {
+                            Screen.MAP -> MapScreen(
+                                viewModel = viewModel,
+                                groupViewModel = groupViewModel,
+                                bottomOverlayPadding = mapBottomOverlayPadding,
+                                onOpenMenu = {
+                                    scope.launch {
+                                        showMenuSheet = true
+                                        sheetState.show()
+                                    }
+                                },
+                                onNavigateToGroups = {
+                                    navigateTo(Screen.GROUPS)
+                                },
+                                onReturnToGeofence = {
+                                    if (backStack.lastOrNull() == Screen.GEOFENCE) {
+                                        popBack()
+                                    } else {
+                                        navigateTo(Screen.GEOFENCE)
+                                    }
+                                }
+                            )
+                            Screen.CELLULAR -> CellularDiagnosticScreen(
+                                viewModel = viewModel,
+                                onNavigateBack = { popBack() },
+                                onOpenMenu = {
+                                    scope.launch {
+                                        showMenuSheet = true
+                                        sheetState.show()
+                                    }
+                                },
+                                onLocateTowerOnMap = { towerLoc ->
+                                    viewModel.clearInspectedTrail()
+                                    viewModel.clearSelectedSearchPin()
+                                    if (!settings.showCellTowerPin) {
+                                        viewModel.toggleCellTowerPin(true)
+                                    }
+                                    groupViewModel.focusMapOnTarget(
+                                        com.geotrace.model.MapFocusTarget(
+                                            id = "cell_mast_${towerLoc.cellId}_${towerLoc.lac}",
+                                            label = "${towerLoc.operatorName} (${towerLoc.radioType} Mast)",
+                                            latitude = towerLoc.latitude,
+                                            longitude = towerLoc.longitude,
+                                            subtitle = "CID ${towerLoc.cellId} • LAC ${towerLoc.lac} • ~${towerLoc.rangeMeters.toInt()}m radius",
+                                            targetZoom = 15.4
+                                        )
+                                    )
+                                    navigateTo(Screen.MAP, clearToMapRoot = true)
+                                },
+                                onOpenSettings = {
+                                    requestedSettingsCategory = SettingsCategory.CELLULAR_ENGINE
+                                    navigateTo(Screen.SETTINGS)
+                                }
+                            )
+                            Screen.GROUPS -> GroupScreen(
+                                groupViewModel = groupViewModel,
+                                currentLocation = currentLocation,
+                                speedUnit = settings.speedUnit,
+                                onLocateOnMap = { target ->
+                                    viewModel.clearInspectedTrail()
+                                    viewModel.clearSelectedSearchPin()
+                                    groupViewModel.focusMapOnTarget(target)
+                                    navigateTo(Screen.MAP, clearToMapRoot = true)
+                                }
+                            )
+                            Screen.GEOFENCE -> GeofenceScreen(
+                                viewModel = viewModel,
+                                onNavigateBack = { popBack() },
+                                onPickOnMap = { draft ->
+                                    viewModel.clearInspectedTrail()
+                                    viewModel.clearSelectedSearchPin()
+                                    viewModel.beginMapPickForGeofence(draft)
+                                    if (draft.latitude != 0.0 || draft.longitude != 0.0) {
+                                        groupViewModel.focusMapOnTarget(
+                                            com.geotrace.model.MapFocusTarget(
+                                                id = draft.zoneId ?: "draft_pick",
+                                                label = draft.name,
+                                                latitude = draft.latitude,
+                                                longitude = draft.longitude,
+                                                subtitle = "Tap exact rooftop or gate to update coordinates"
+                                            )
+                                        )
+                                    }
+                                    navigateTo(Screen.MAP, preserveOriginOnStack = true)
+                                },
+                                onLocateOnMap = { zone ->
+                                    viewModel.clearInspectedTrail()
+                                    viewModel.clearSelectedSearchPin()
+                                    groupViewModel.focusMapOnTarget(
+                                        com.geotrace.model.MapFocusTarget(
+                                            id = zone.id,
+                                            label = zone.name,
+                                            latitude = zone.latitude,
+                                            longitude = zone.longitude,
+                                            subtitle = "${zone.category.label} • ${zone.radiusMeters.toInt()}m perimeter",
+                                            targetZoom = if (zone.radiusMeters >= 500f) 15.2 else 16.5
+                                        )
+                                    )
+                                    navigateTo(Screen.MAP, clearToMapRoot = true)
+                                }
+                            )
+                            Screen.HISTORY -> HistoryScreen(
+                                viewModel = viewModel,
+                                onNavigateBack = { popBack() },
+                                onViewTrailOnMap = { session ->
+                                    viewModel.inspectSessionOnMap(session) { hasData ->
+                                        if (hasData) {
+                                            viewModel.clearSelectedSearchPin()
+                                            groupViewModel.clearMapFocusTarget()
+                                            navigateTo(Screen.MAP, clearToMapRoot = true)
+                                        } else {
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                "No coordinates logged in this trail yet.",
+                                                android.widget.Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    }
+                                }
+                            )
+                            Screen.RESEARCH -> ResearchAnalysisScreen(
+                                viewModel = viewModel,
+                                onNavigateBack = { popBack() },
+                                onOpenCellularSettings = {
+                                    requestedSettingsCategory = SettingsCategory.CELLULAR_ENGINE
+                                    navigateTo(Screen.SETTINGS)
+                                }
+                            )
+                            Screen.SETTINGS -> SettingsScreen(
+                                viewModel = viewModel,
+                                onNavigateBack = { popBack() },
+                                groupViewModel = groupViewModel,
+                                initialCategory = requestedSettingsCategory,
+                                onConsumeInitialCategory = { requestedSettingsCategory = null },
+                                onJumpToOfflineRegion = { target ->
+                                    viewModel.clearInspectedTrail()
+                                    viewModel.clearSelectedSearchPin()
+                                    groupViewModel.focusMapOnTarget(target)
+                                    navigateTo(Screen.MAP, clearToMapRoot = true)
+                                }
+                            )
                         }
                     }
                 }
             }
-        }
 
         // Auto-Expanded Scrollable Bottom Sheet for Secondary Utilities
         if (showMenuSheet) {
@@ -860,8 +943,9 @@ fun MainAppScreen(
                     MenuNavigationCard(
                         title = "Cellular Signal Hub",
                         subtitle = "Serving mast telemetry, neighbor PCI/EARFCN & GPS vs Cell",
-                        badgeText = servingNetwork ?: "RF Hub",
+                        badgeText = if (currentScreen == Screen.CELLULAR) "Active" else (servingNetwork ?: "RF Hub"),
                         badgeColor = colorScheme.primary,
+                        isSelected = currentScreen == Screen.CELLULAR,
                         icon = { Icon(Icons.Default.CellTower, contentDescription = null, tint = colorScheme.primary, modifier = Modifier.size(22.dp)) },
                         onClick = {
                             scope.launch {
@@ -869,7 +953,7 @@ fun MainAppScreen(
                                     sheetState.hide()
                                 } finally {
                                     showMenuSheet = false
-                                    currentScreen = Screen.CELLULAR
+                                    navigateTo(Screen.CELLULAR)
                                 }
                             }
                         },
@@ -882,8 +966,9 @@ fun MainAppScreen(
                     MenuNavigationCard(
                         title = "Saved Trails & Exports",
                         subtitle = "Inspect logged tracks, export GPX, KML or CSV files",
-                        badgeText = "${allSessions.size} trails",
+                        badgeText = if (currentScreen == Screen.HISTORY) "Active" else "${allSessions.size} trails",
                         badgeColor = colorScheme.secondary,
+                        isSelected = currentScreen == Screen.HISTORY,
                         icon = { Icon(Icons.Default.History, contentDescription = null, tint = colorScheme.secondary, modifier = Modifier.size(22.dp)) },
                         onClick = {
                             scope.launch {
@@ -891,7 +976,7 @@ fun MainAppScreen(
                                     sheetState.hide()
                                 } finally {
                                     showMenuSheet = false
-                                    currentScreen = Screen.HISTORY
+                                    navigateTo(Screen.HISTORY)
                                 }
                             }
                         },
@@ -900,13 +985,14 @@ fun MainAppScreen(
 
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    // Card 2: Geofencing & Safe Zones (Phase 3)
+                    // Card 2: Geofencing & Safe Zones
                     val activeZonesCount = geofenceZones.count { it.isEnabled }
                     MenuNavigationCard(
                         title = "Geofencing & Safe Zones",
                         subtitle = "Perimeter surveillance, safety radii & transition alerts",
-                        badgeText = if (activeZonesCount == 0) "Off (${geofenceZones.size})" else "$activeZonesCount/${geofenceZones.size} on",
+                        badgeText = if (currentScreen == Screen.GEOFENCE) "Active" else if (activeZonesCount == 0) "Off (${geofenceZones.size})" else "$activeZonesCount/${geofenceZones.size} on",
                         badgeColor = colorScheme.tertiary,
+                        isSelected = currentScreen == Screen.GEOFENCE,
                         icon = { Icon(Icons.Default.NotificationsActive, contentDescription = null, tint = colorScheme.tertiary, modifier = Modifier.size(22.dp)) },
                         onClick = {
                             scope.launch {
@@ -914,7 +1000,7 @@ fun MainAppScreen(
                                     sheetState.hide()
                                 } finally {
                                     showMenuSheet = false
-                                    currentScreen = Screen.GEOFENCE
+                                    navigateTo(Screen.GEOFENCE)
                                 }
                             }
                         },
@@ -927,8 +1013,9 @@ fun MainAppScreen(
                     MenuNavigationCard(
                         title = "Telemetry Lab & Field Advisor",
                         subtitle = "GNSS vs cell benchmarks, positioning tech & field advisor",
-                        badgeText = "Lab",
+                        badgeText = if (currentScreen == Screen.RESEARCH) "Active" else "Lab",
                         badgeColor = colorScheme.tertiary,
+                        isSelected = currentScreen == Screen.RESEARCH,
                         icon = { Icon(Icons.Default.Analytics, contentDescription = null, tint = colorScheme.tertiary, modifier = Modifier.size(22.dp)) },
                         onClick = {
                             scope.launch {
@@ -936,7 +1023,7 @@ fun MainAppScreen(
                                     sheetState.hide()
                                 } finally {
                                     showMenuSheet = false
-                                    currentScreen = Screen.RESEARCH
+                                    navigateTo(Screen.RESEARCH)
                                 }
                             }
                         },
@@ -945,12 +1032,13 @@ fun MainAppScreen(
 
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    // Card 3: Telemetry & System Settings
+                    // Card 4: Telemetry & System Settings
                     MenuNavigationCard(
                         title = "Telemetry & System Setup",
                         subtitle = "Velocity units, DD/DMS coords, tile sources & jitter filters",
-                        badgeText = "Settings",
+                        badgeText = if (currentScreen == Screen.SETTINGS) "Active" else "Settings",
                         badgeColor = colorScheme.primary,
+                        isSelected = currentScreen == Screen.SETTINGS,
                         icon = { Icon(Icons.Default.Settings, contentDescription = null, tint = colorScheme.primary, modifier = Modifier.size(22.dp)) },
                         onClick = {
                             scope.launch {
@@ -958,7 +1046,7 @@ fun MainAppScreen(
                                     sheetState.hide()
                                 } finally {
                                     showMenuSheet = false
-                                    currentScreen = Screen.SETTINGS
+                                    navigateTo(Screen.SETTINGS)
                                 }
                             }
                         },
@@ -991,6 +1079,19 @@ fun MainAppScreen(
                 }
             }
         }
+
+        if (showMenuSheet) {
+            BackHandler {
+                scope.launch {
+                    try {
+                        sheetState.hide()
+                    } finally {
+                        showMenuSheet = false
+                    }
+                }
+            }
+        }
+        }
     }
 }
 
@@ -1002,6 +1103,7 @@ private fun MenuNavigationCard(
     badgeColor: Color,
     icon: @Composable () -> Unit,
     onClick: () -> Unit,
+    isSelected: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val colorScheme = MaterialTheme.colorScheme
@@ -1013,8 +1115,13 @@ private fun MenuNavigationCard(
             .clip(RoundedCornerShape(22.dp))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = colorScheme.surface),
-        border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.8f))
+        colors = CardDefaults.cardColors(
+            containerColor = if (isSelected) colorScheme.primaryContainer.copy(alpha = 0.35f) else colorScheme.surface
+        ),
+        border = BorderStroke(
+            width = if (isSelected) 1.5.dp else 1.dp,
+            color = if (isSelected) colorScheme.primary else colorScheme.outlineVariant.copy(alpha = 0.8f)
+        )
     ) {
         Row(
             modifier = Modifier
@@ -1061,14 +1168,14 @@ private fun MenuNavigationCard(
 
             Surface(
                 shape = CircleShape,
-                color = customColors.surfaceContainerLow,
+                color = if (isSelected) badgeColor else customColors.surfaceContainerLow,
                 border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.5f))
             ) {
                 Text(
                     text = badgeText,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
-                    color = badgeColor,
+                    color = if (isSelected) colorScheme.onPrimary else badgeColor,
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis,

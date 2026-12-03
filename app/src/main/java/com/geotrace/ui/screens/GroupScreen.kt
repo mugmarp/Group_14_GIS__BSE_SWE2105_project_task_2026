@@ -141,21 +141,21 @@ fun GroupScreen(
     val errorMessage by groupViewModel.errorMessage.collectAsState()
 
     var selectedTab by rememberSaveable { mutableStateOf(DevicesSubTab.GROUPS) }
-    var showCreateDialog by remember { mutableStateOf(false) }
-    var showJoinDialog by remember { mutableStateOf(false) }
-    var showCallsignDialog by remember { mutableStateOf(false) }
-    var showSignOutConfirmDialog by remember { mutableStateOf(false) }
-    var showBgSettingsDialog by remember { mutableStateOf(false) }
-    var showP2PPermissionSettingsDialog by remember { mutableStateOf(false) }
-    var showProtectionSignInDialog by remember { mutableStateOf(false) }
+    var showCreateDialog by rememberSaveable { mutableStateOf(false) }
+    var showJoinDialog by rememberSaveable { mutableStateOf(false) }
+    var showCallsignDialog by rememberSaveable { mutableStateOf(false) }
+    var showSignOutConfirmDialog by rememberSaveable { mutableStateOf(false) }
+    var showBgSettingsDialog by rememberSaveable { mutableStateOf(false) }
+    var showP2PPermissionSettingsDialog by rememberSaveable { mutableStateOf(false) }
+    var showProtectionSignInDialog by rememberSaveable { mutableStateOf(false) }
     var isProtectionPermInFlight by remember { mutableStateOf(false) }
-    var groupPendingDelete by remember { mutableStateOf<Group?>(null) }
-    var groupPendingLeave by remember { mutableStateOf<Group?>(null) }
-    var devicePendingRemoval by remember { mutableStateOf<PersonalDevice?>(null) }
-    var memberPendingRemoval by remember { mutableStateOf<MemberLocation?>(null) }
-    var newGroupName by remember { mutableStateOf("") }
-    var inviteCodeInput by remember { mutableStateOf("") }
-    var callsignInput by remember(offlineCallsign) { mutableStateOf(offlineCallsign) }
+    var groupPendingDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
+    var groupPendingLeaveId by rememberSaveable { mutableStateOf<String?>(null) }
+    var devicePendingRemovalKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var memberPendingRemovalId by rememberSaveable { mutableStateOf<String?>(null) }
+    var newGroupName by rememberSaveable { mutableStateOf("") }
+    var inviteCodeInput by rememberSaveable { mutableStateOf("") }
+    var callsignInput by rememberSaveable(offlineCallsign) { mutableStateOf(offlineCallsign) }
     var isAuthSigningIn by remember { mutableStateOf(false) }
     var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
 
@@ -285,7 +285,7 @@ fun GroupScreen(
                 (dev.lastUpdated?.toDate()?.time?.let { nowMs - it > 24L * 60L * 60L * 1000L } ?: false)
         }
     }
-    var showCleanStaleDialog by remember { mutableStateOf(false) }
+    var showCleanStaleDialog by rememberSaveable { mutableStateOf(false) }
     val personalDeviceById = remember(otherPersonalDevices) {
         otherPersonalDevices.associateBy { it.deviceId.ifBlank { it.id } }
     }
@@ -457,8 +457,8 @@ fun GroupScreen(
                                 }
                                 context.startActivity(Intent.createChooser(sendIntent, "Share Invite Code"))
                             },
-                            onLeaveClick = { activeGroup?.let { groupPendingLeave = it } },
-                            onDeleteClick = { activeGroup?.let { groupPendingDelete = it } }
+                            onLeaveClick = { activeGroup?.let { groupPendingLeaveId = it.id } },
+                            onDeleteClick = { activeGroup?.let { groupPendingDeleteId = it.id } }
                         )
                     }
 
@@ -560,7 +560,7 @@ fun GroupScreen(
                                         )
                                     },
                                     onRingOwnDeviceClick = { ownDev -> groupViewModel.ringPersonalDevice(ownDev) },
-                                    onRemoveClick = { memberPendingRemoval = member }
+                                    onRemoveClick = { memberPendingRemovalId = member.id.ifBlank { member.deviceId.ifBlank { member.userId } } }
                                 )
                             }
 
@@ -596,11 +596,11 @@ fun GroupScreen(
                                 onSelect = { groupViewModel.selectGroup(grp) },
                                 onDeleteOrLeave = {
                                     if (isOwner && grp.memberIds.size <= 1) {
-                                        groupPendingDelete = grp
+                                        groupPendingDeleteId = grp.id
                                     } else if (isOwner) {
-                                        groupPendingDelete = grp
+                                        groupPendingDeleteId = grp.id
                                     } else {
-                                        groupPendingLeave = grp
+                                        groupPendingLeaveId = grp.id
                                     }
                                 }
                             )
@@ -681,7 +681,8 @@ fun GroupScreen(
                                     OutlinedButton(
                                         onClick = {
                                             if (staleSameModelDevices.size == 1) {
-                                                devicePendingRemoval = staleSameModelDevices.first()
+                                                val first = staleSameModelDevices.first()
+                                                devicePendingRemovalKey = first.deviceId.ifBlank { first.id }
                                             } else {
                                                 showCleanStaleDialog = true
                                             }
@@ -748,7 +749,7 @@ fun GroupScreen(
                                 },
                                 onRingClick = { groupViewModel.ringPersonalDevice(device) },
                                 onCancelRingClick = { groupViewModel.cancelRingOnPersonalDevice(device) },
-                                onRemoveClick = { devicePendingRemoval = device }
+                                onRemoveClick = { devicePendingRemovalKey = device.deviceId.ifBlank { device.id } }
                             )
                         }
                     }
@@ -884,51 +885,63 @@ fun GroupScreen(
         )
     }
 
+    val devicePendingRemoval = devicePendingRemovalKey?.let { key ->
+        otherPersonalDevices.firstOrNull { it.deviceId == key || it.id == key }
+    }
     devicePendingRemoval?.let { dev ->
         RemoveDeviceDialog(
             device = dev,
             onConfirm = {
                 groupViewModel.removePersonalDevice(dev)
-                devicePendingRemoval = null
+                devicePendingRemovalKey = null
             },
-            onDismiss = { devicePendingRemoval = null }
+            onDismiss = { devicePendingRemovalKey = null }
         )
     }
 
+    val groupPendingDelete = groupPendingDeleteId?.let { gid ->
+        userGroups.firstOrNull { it.id == gid } ?: activeGroup?.takeIf { it.id == gid }
+    }
     groupPendingDelete?.let { grp ->
         DeleteGroupDialog(
             group = grp,
             onConfirm = {
                 groupViewModel.deleteGroup(grp)
-                groupPendingDelete = null
+                groupPendingDeleteId = null
             },
-            onDismiss = { groupPendingDelete = null }
+            onDismiss = { groupPendingDeleteId = null }
         )
     }
 
+    val groupPendingLeave = groupPendingLeaveId?.let { gid ->
+        userGroups.firstOrNull { it.id == gid } ?: activeGroup?.takeIf { it.id == gid }
+    }
     groupPendingLeave?.let { grp ->
         LeaveGroupConfirmDialog(
             group = grp,
             currentUserUid = currentUser?.uid,
             onConfirm = {
                 groupViewModel.leaveGroup(grp)
-                groupPendingLeave = null
+                groupPendingLeaveId = null
             },
-            onDismiss = { groupPendingLeave = null }
+            onDismiss = { groupPendingLeaveId = null }
         )
     }
 
+    val memberPendingRemoval = memberPendingRemovalId?.let { mid ->
+        groupMembers.firstOrNull { it.id == mid || it.deviceId == mid || it.userId == mid }
+    }
     if (memberPendingRemoval != null && activeGroup != null) {
-        val target = memberPendingRemoval!!
+        val target = memberPendingRemoval
         RemoveGroupMemberDialog(
             target = target,
             groupName = activeGroup!!.name,
             isOwnStale = target.userId == currentUser?.uid,
             onConfirm = {
                 groupViewModel.removeGroupMemberDevice(target)
-                memberPendingRemoval = null
+                memberPendingRemovalId = null
             },
-            onDismiss = { memberPendingRemoval = null }
+            onDismiss = { memberPendingRemovalId = null }
         )
     }
 

@@ -152,6 +152,13 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     private val _exportingSessionId = MutableStateFlow<String?>(null)
     val exportingSessionId: StateFlow<String?> = _exportingSessionId.asStateFlow()
 
+    private val _pendingExportPayload = MutableStateFlow<ExportPayload?>(null)
+    val pendingExportPayload: StateFlow<ExportPayload?> = _pendingExportPayload.asStateFlow()
+
+    fun clearPendingExportPayload() {
+        _pendingExportPayload.value = null
+    }
+
     private val _inspectedTrail = MutableStateFlow<InspectedTrail?>(null)
     val inspectedTrail: StateFlow<InspectedTrail?> = _inspectedTrail.asStateFlow()
 
@@ -2090,6 +2097,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                         byteSize = byteSize
                     )
                 }
+                _pendingExportPayload.value = payload
                 onReady(payload)
             } finally {
                 _exportingSessionId.value = null

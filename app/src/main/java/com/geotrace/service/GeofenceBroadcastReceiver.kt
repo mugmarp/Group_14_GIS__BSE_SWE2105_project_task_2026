@@ -54,7 +54,8 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
                                 context = context.applicationContext,
                                 title = "GeoTrace 24/7 Protection Ready",
                                 content = "Device rebooted. Tap to reactivate background protection & remote ring.",
-                                notificationId = 2099
+                                notificationId = 2099,
+                                targetScreenName = "GROUPS"
                             )
                         }
                     }
@@ -142,7 +143,13 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
             }
         }
 
-        fun sendNotification(context: Context, title: String, content: String, notificationId: Int = 2001): Boolean {
+        fun sendNotification(
+            context: Context,
+            title: String,
+            content: String,
+            notificationId: Int = 2001,
+            targetScreenName: String = "GEOFENCE"
+        ): Boolean {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 val granted = ContextCompat.checkSelfPermission(
                     context,
@@ -158,6 +165,7 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
 
             val openIntent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(MainActivity.EXTRA_NAV_TARGET_SCREEN, targetScreenName)
             }
             val pendingIntent = PendingIntent.getActivity(
                 context,

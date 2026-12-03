@@ -188,12 +188,12 @@ fun GeofenceScreen(
     val isPickingGeofenceCenter by viewModel.isPickingGeofenceCenter.collectAsState()
 
     var activeSubgroup by rememberSaveable { mutableStateOf<GeofenceSubgroup?>(null) }
-    var showAddDialog by remember { mutableStateOf(false) }
-    var editingZone by remember { mutableStateOf<GeofenceZone?>(null) }
-    var preloadedPreset by remember { mutableStateOf<ZonePreset?>(null) }
-    var draftOverrides by remember { mutableStateOf<TrackerViewModel.GeofencePickDraft?>(null) }
-    var pendingDeleteZone by remember { mutableStateOf<GeofenceZone?>(null) }
-    var showBgSettingsDialog by remember { mutableStateOf(false) }
+    var showAddDialog by rememberSaveable { mutableStateOf(false) }
+    var editingZoneId by rememberSaveable { mutableStateOf<String?>(null) }
+    var preloadedPresetName by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingDeleteZoneId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showBgSettingsDialog by rememberSaveable { mutableStateOf(false) }
+    val activePickDraft = if (!isPickingGeofenceCenter) geofencePickDraft else null
 
     BackHandler {
         if (activeSubgroup != null) {
@@ -206,28 +206,14 @@ fun GeofenceScreen(
     LaunchedEffect(geofencePickDraft, isPickingGeofenceCenter) {
         val draft = geofencePickDraft
         if (!isPickingGeofenceCenter && draft != null) {
-            draftOverrides = draft
-            preloadedPreset = null
+            preloadedPresetName = null
             if (draft.isNew) {
-                editingZone = null
+                editingZoneId = null
                 showAddDialog = true
             } else {
                 showAddDialog = false
-                editingZone = zones.firstOrNull { it.id == draft.zoneId }
-                    ?: GeofenceZone(
-                        id = draft.zoneId ?: UUID.randomUUID().toString(),
-                        name = draft.name,
-                        latitude = draft.latitude,
-                        longitude = draft.longitude,
-                        radiusMeters = draft.radiusMeters,
-                        category = draft.category,
-                        colorHex = draft.colorHex,
-                        alertOnEntry = draft.alertOnEntry,
-                        alertOnExit = draft.alertOnExit,
-                        isEnabled = draft.isEnabled
-                    )
+                editingZoneId = draft.zoneId ?: "draft_edit"
             }
-            viewModel.clearGeofencePickDraft()
         }
     }
 
@@ -396,8 +382,8 @@ fun GeofenceScreen(
                                 trailingContent = {
                                     Button(
                                         onClick = {
-                                            preloadedPreset = null
-                                            draftOverrides = null
+                                            preloadedPresetName = null
+                                            viewModel.clearGeofencePickDraft()
                                             showAddDialog = true
                                         },
                                         colors = ButtonDefaults.buttonColors(
@@ -540,18 +526,18 @@ fun GeofenceScreen(
                     viewModel.calculateDistanceMeters(lat1, lon1, lat2, lon2)
                 },
                 onAddZone = {
-                    preloadedPreset = null
-                    draftOverrides = null
+                    preloadedPresetName = null
+                    viewModel.clearGeofencePickDraft()
                     showAddDialog = true
                 },
                 onBrowsePresets = { activeSubgroup = GeofenceSubgroup.QUICK_TEMPLATES },
                 onToggleZone = { id, enabled -> viewModel.toggleGeofenceEnabled(id, enabled) },
                 onLocateZone = onLocateOnMap,
                 onEditZone = { zone ->
-                    draftOverrides = null
-                    editingZone = zone
+                    viewModel.clearGeofencePickDraft()
+                    editingZoneId = zone.id
                 },
-                onDeleteZone = { zone -> pendingDeleteZone = zone },
+                onDeleteZone = { zone -> pendingDeleteZoneId = zone.id },
                 onBack = { activeSubgroup = null }
             )
 
@@ -571,12 +557,12 @@ fun GeofenceScreen(
                 presets = presets,
                 zones = zones,
                 onSelectPreset = { preset, existingMatch ->
-                    draftOverrides = null
+                    viewModel.clearGeofencePickDraft()
                     if (existingMatch != null) {
-                        preloadedPreset = null
-                        editingZone = existingMatch
+                        preloadedPresetName = null
+                        editingZoneId = existingMatch.id
                     } else {
-                        preloadedPreset = preset
+                        preloadedPresetName = preset.name
                         showAddDialog = true
                     }
                 },
@@ -602,9 +588,10 @@ fun GeofenceScreen(
     }
 
     // Delete Confirmation Dialog
+    val pendingDeleteZone = pendingDeleteZoneId?.let { delId -> zones.firstOrNull { it.id == delId } }
     pendingDeleteZone?.let { zoneToDelete ->
         AlertDialog(
-            onDismissRequest = { pendingDeleteZone = null },
+            onDismissRequest = { pendingDeleteZoneId = null },
             title = {
                 Text(
                     text = "Delete Safe Zone?",
@@ -624,7 +611,7 @@ fun GeofenceScreen(
                 Button(
                     onClick = {
                         viewModel.deleteGeofence(zoneToDelete.id)
-                        pendingDeleteZone = null
+                        pendingDeleteZoneId = null
                     },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colorScheme.error,
@@ -640,7 +627,7 @@ fun GeofenceScreen(
             },
             dismissButton = {
                 TextButton(
-                    onClick = { pendingDeleteZone = null },
+                    onClick = { pendingDeleteZoneId = null },
                     shape = CircleShape,
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
@@ -654,26 +641,26 @@ fun GeofenceScreen(
 
     // Dialog for Adding a Zone (with optional preset or map-picked draft)
     if (showAddDialog) {
-        val initialPreset = preloadedPreset
+        val initialPreset = preloadedPresetName?.let { pName -> presets.firstOrNull { it.name == pName } }
         GeofenceEditDialog(
             isNew = true,
             initialZone = null,
             preset = initialPreset,
-            draft = draftOverrides,
+            draft = activePickDraft?.takeIf { it.isNew },
             currentLocation = currentLocation,
             currentMapBounds = currentMapBounds,
             onPickOnMap = if (onPickOnMap != null) {
                 { draft ->
                     showAddDialog = false
-                    preloadedPreset = null
-                    draftOverrides = null
+                    preloadedPresetName = null
+                    viewModel.clearGeofencePickDraft()
                     onPickOnMap(draft)
                 }
             } else null,
             onDismiss = {
                 showAddDialog = false
-                preloadedPreset = null
-                draftOverrides = null
+                preloadedPresetName = null
+                viewModel.clearGeofencePickDraft()
             },
             onSave = { updated ->
                 viewModel.addGeofence(
@@ -688,36 +675,52 @@ fun GeofenceScreen(
                     isEnabled = updated.isEnabled
                 )
                 showAddDialog = false
-                preloadedPreset = null
-                draftOverrides = null
+                preloadedPresetName = null
+                viewModel.clearGeofencePickDraft()
             }
         )
     }
 
     // Dialog for Editing an Existing Zone
+    val editingZone = editingZoneId?.let { editId ->
+        zones.firstOrNull { it.id == editId } ?: activePickDraft?.takeIf { !it.isNew }?.let { draft ->
+            GeofenceZone(
+                id = draft.zoneId ?: editId,
+                name = draft.name,
+                latitude = draft.latitude,
+                longitude = draft.longitude,
+                radiusMeters = draft.radiusMeters,
+                category = draft.category,
+                colorHex = draft.colorHex,
+                alertOnEntry = draft.alertOnEntry,
+                alertOnExit = draft.alertOnExit,
+                isEnabled = draft.isEnabled
+            )
+        }
+    }
     editingZone?.let { zoneToEdit ->
         GeofenceEditDialog(
             isNew = false,
             initialZone = zoneToEdit,
             preset = null,
-            draft = draftOverrides,
+            draft = activePickDraft?.takeIf { !it.isNew },
             currentLocation = currentLocation,
             currentMapBounds = currentMapBounds,
             onPickOnMap = if (onPickOnMap != null) {
                 { draft ->
-                    editingZone = null
-                    draftOverrides = null
+                    editingZoneId = null
+                    viewModel.clearGeofencePickDraft()
                     onPickOnMap(draft)
                 }
             } else null,
             onDismiss = {
-                editingZone = null
-                draftOverrides = null
+                editingZoneId = null
+                viewModel.clearGeofencePickDraft()
             },
             onSave = { updated ->
                 viewModel.updateGeofence(updated)
-                editingZone = null
-                draftOverrides = null
+                editingZoneId = null
+                viewModel.clearGeofencePickDraft()
             }
         )
     }

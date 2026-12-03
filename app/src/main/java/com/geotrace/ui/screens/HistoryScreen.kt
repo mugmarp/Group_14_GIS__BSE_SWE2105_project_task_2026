@@ -173,26 +173,28 @@ fun HistoryScreen(
         }
     }
 
-    var pendingExport by remember { mutableStateOf<TrackerViewModel.ExportPayload?>(null) }
-    var sessionToDelete by remember { mutableStateOf<TrackingSession?>(null) }
-    var sessionToRename by remember { mutableStateOf<TrackingSession?>(null) }
-    var sessionToAssignTrip by remember { mutableStateOf<TrackingSession?>(null) }
+    val pendingExport by viewModel.pendingExportPayload.collectAsState()
+    var pendingExportSessionId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingExportFormatName by rememberSaveable { mutableStateOf<String?>(null) }
+    var sessionToDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
+    var sessionToRenameId by rememberSaveable { mutableStateOf<String?>(null) }
+    var sessionToAssignTripId by rememberSaveable { mutableStateOf<String?>(null) }
     var renameInput by rememberSaveable { mutableStateOf("") }
     var showCreateTripDialog by rememberSaveable { mutableStateOf(false) }
     var newTripNameInput by rememberSaveable { mutableStateOf("") }
     var newTripNotesInput by rememberSaveable { mutableStateOf("") }
-    var tripToDelete by remember { mutableStateOf<TripGroup?>(null) }
-    var waypointDialogSession by remember { mutableStateOf<TrackingSession?>(null) }
+    var tripToDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
+    var waypointDialogSessionId by rememberSaveable { mutableStateOf<String?>(null) }
     var sessionWaypoints by remember { mutableStateOf<List<TrailWaypoint>>(emptyList()) }
     var isLoadingWaypoints by remember { mutableStateOf(false) }
     var expandedPhotoPath by rememberSaveable { mutableStateOf<String?>(null) }
-    var elevationDialogSession by remember { mutableStateOf<TrackingSession?>(null) }
+    var elevationDialogSessionId by rememberSaveable { mutableStateOf<String?>(null) }
     var elevationSummary by remember { mutableStateOf<ElevationSummary?>(null) }
     var isLoadingElevation by remember { mutableStateOf(false) }
     var showSavedPlacesDialog by rememberSaveable { mutableStateOf(false) }
     var savedPlacesTripFilterId by rememberSaveable { mutableStateOf<String?>(null) }
-    var placeToAssignTrip by remember { mutableStateOf<SavedPlace?>(null) }
-    var placeToEdit by remember { mutableStateOf<SavedPlace?>(null) }
+    var placeToAssignTripId by rememberSaveable { mutableStateOf<String?>(null) }
+    var placeToEditId by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(trips) {
         if (selectedTripFilterId != null && selectedTripFilterId != "__UNASSIGNED__" && trips.none { it.id == selectedTripFilterId }) {
@@ -229,24 +231,26 @@ fun HistoryScreen(
     val saveDocumentLauncher = rememberLauncherForActivityResult(
         contract = remember { CreateExportDocumentContract() }
     ) { uri ->
-        val payload = pendingExport
-        if (uri != null && payload != null) {
+        if (uri == null) return@rememberLauncherForActivityResult
+        val writePayloadToUri: (TrackerViewModel.ExportPayload) -> Unit = { resolvedPayload ->
             coroutineScope.launch {
                 try {
                     withContext(Dispatchers.IO) {
                         val stream = context.contentResolver.openOutputStream(uri)
                             ?: throw IOException("Storage provider unavailable")
                         stream.use { out ->
-                            out.write(payload.content.toByteArray(Charsets.UTF_8))
+                            out.write(resolvedPayload.content.toByteArray(Charsets.UTF_8))
                             out.flush()
                         }
                     }
                     Toast.makeText(
                         context,
-                        "Saved ${payload.suggestedFileName}",
+                        "Saved ${resolvedPayload.suggestedFileName}",
                         Toast.LENGTH_SHORT
                     ).show()
-                    pendingExport = null
+                    viewModel.clearPendingExportPayload()
+                    pendingExportSessionId = null
+                    pendingExportFormatName = null
                 } catch (e: Exception) {
                     Toast.makeText(
                         context,
@@ -256,18 +260,41 @@ fun HistoryScreen(
                 }
             }
         }
+
+        val currentPayload = pendingExport
+        if (currentPayload != null) {
+            writePayloadToUri(currentPayload)
+        } else {
+            val fallbackSession = pendingExportSessionId?.let { sid -> sessions.firstOrNull { it.id == sid } }
+            val fallbackFormat = pendingExportFormatName?.let { fname ->
+                runCatching { ExportFormat.valueOf(fname) }.getOrNull()
+            }
+            if (fallbackSession != null && fallbackFormat != null) {
+                viewModel.exportSession(fallbackSession, fallbackFormat) { regenerated ->
+                    if (regenerated != null) {
+                        writePayloadToUri(regenerated)
+                    } else {
+                        Toast.makeText(context, "Save failed: trail data no longer available.", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            } else {
+                Toast.makeText(context, "Export data expired — please export again.", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     fun triggerExport(session: TrackingSession, format: ExportFormat) {
+        pendingExportSessionId = session.id
+        pendingExportFormatName = format.name
         viewModel.exportSession(session, format) { payload ->
             if (payload == null) {
+                pendingExportSessionId = null
+                pendingExportFormatName = null
                 Toast.makeText(
                     context,
                     "No trackpoints or waypoints recorded in this trail yet.",
                     Toast.LENGTH_SHORT
                 ).show()
-            } else {
-                pendingExport = payload
             }
         }
     }
@@ -320,24 +347,36 @@ fun HistoryScreen(
         }
     }
 
-    fun openWaypointsDialog(session: TrackingSession) {
-        waypointDialogSession = session
+    LaunchedEffect(waypointDialogSessionId) {
+        val sid = waypointDialogSessionId ?: return@LaunchedEffect
         sessionWaypoints = emptyList()
         isLoadingWaypoints = true
-        viewModel.loadWaypointsForSession(session.id) { loaded ->
-            sessionWaypoints = loaded
-            isLoadingWaypoints = false
+        viewModel.loadWaypointsForSession(sid) { loaded ->
+            if (waypointDialogSessionId == sid) {
+                sessionWaypoints = loaded
+                isLoadingWaypoints = false
+            }
         }
     }
 
-    fun openElevationDialog(session: TrackingSession) {
-        elevationDialogSession = session
+    LaunchedEffect(elevationDialogSessionId) {
+        val sid = elevationDialogSessionId ?: return@LaunchedEffect
         elevationSummary = null
         isLoadingElevation = true
-        viewModel.loadElevationSummaryForSession(session.id) { summary ->
-            elevationSummary = summary
-            isLoadingElevation = false
+        viewModel.loadElevationSummaryForSession(sid) { summary ->
+            if (elevationDialogSessionId == sid) {
+                elevationSummary = summary
+                isLoadingElevation = false
+            }
         }
+    }
+
+    fun openWaypointsDialog(session: TrackingSession) {
+        waypointDialogSessionId = session.id
+    }
+
+    fun openElevationDialog(session: TrackingSession) {
+        elevationDialogSessionId = session.id
     }
 
     Box(
@@ -537,7 +576,7 @@ fun HistoryScreen(
                                         }
                                     }
                                     IconButton(
-                                        onClick = { tripToDelete = selectedTrip },
+                                        onClick = { tripToDeleteId = selectedTrip.id },
                                         modifier = Modifier.size(48.dp)
                                     ) {
                                         Icon(
@@ -834,13 +873,13 @@ fun HistoryScreen(
                                 { openWaypointsDialog(session) }
                             } else null,
                             onViewElevation = { openElevationDialog(session) },
-                            onAssignTrip = { sessionToAssignTrip = session },
+                            onAssignTrip = { sessionToAssignTripId = session.id },
                             onExport = { format -> triggerExport(session, format) },
                             onRename = {
                                 renameInput = session.name
-                                sessionToRename = session
+                                sessionToRenameId = session.id
                             },
-                            onDeleteRequest = { sessionToDelete = session }
+                            onDeleteRequest = { sessionToDeleteId = session.id }
                         )
                     }
                 }
@@ -849,21 +888,21 @@ fun HistoryScreen(
     }
 
     // Elevation Profile & Ascent/Descent Dialog
+    val elevationDialogSession = elevationDialogSessionId?.let { sid -> sessions.firstOrNull { it.id == sid } }
     if (elevationDialogSession != null) {
-        val targetSession = elevationDialogSession!!
         TrailElevationDialog(
-            session = targetSession,
+            session = elevationDialogSession,
             summary = elevationSummary,
             isLoading = isLoadingElevation,
-            onDismiss = { elevationDialogSession = null }
+            onDismiss = { elevationDialogSessionId = null }
         )
     }
 
     // Trail Waypoints Inspection & Management Dialog
+    val waypointDialogSession = waypointDialogSessionId?.let { sid -> sessions.firstOrNull { it.id == sid } }
     if (waypointDialogSession != null) {
-        val targetSession = waypointDialogSession!!
         TrailWaypointsDialog(
-            sessionName = targetSession.name,
+            sessionName = waypointDialogSession.name,
             waypoints = sessionWaypoints,
             isLoading = isLoadingWaypoints,
             coordinateFormat = settings.coordinateFormat,
@@ -874,12 +913,12 @@ fun HistoryScreen(
                 Toast.makeText(context, "Copied ${wp.name} coordinates", Toast.LENGTH_SHORT).show()
             },
             onDeleteWaypoint = { wp ->
-                viewModel.deleteWaypoint(wp.id, targetSession.id) { remaining ->
+                viewModel.deleteWaypoint(wp.id, waypointDialogSession.id) { remaining ->
                     sessionWaypoints = remaining
                     Toast.makeText(context, "Removed ${wp.name}", Toast.LENGTH_SHORT).show()
                 }
             },
-            onDismiss = { waypointDialogSession = null }
+            onDismiss = { waypointDialogSessionId = null }
         )
     }
 
@@ -1004,10 +1043,11 @@ fun HistoryScreen(
     }
 
     // Delete Trip Confirmation Dialog (keeps trails intact)
+    val tripToDelete = tripToDeleteId?.let { tid -> trips.firstOrNull { it.id == tid } }
     if (tripToDelete != null) {
-        val targetTrip = tripToDelete!!
+        val targetTrip = tripToDelete
         AlertDialog(
-            onDismissRequest = { tripToDelete = null },
+            onDismissRequest = { tripToDeleteId = null },
             title = { Text("Delete Trip Group?", fontWeight = FontWeight.Bold, fontSize = 16.sp) },
             text = {
                 Text(
@@ -1021,7 +1061,7 @@ fun HistoryScreen(
                     onClick = {
                         if (selectedTripFilterId == targetTrip.id) selectedTripFilterId = null
                         viewModel.deleteTrip(targetTrip.id)
-                        tripToDelete = null
+                        tripToDeleteId = null
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = colorScheme.error, contentColor = colorScheme.onError),
                     shape = CircleShape,
@@ -1032,7 +1072,7 @@ fun HistoryScreen(
             },
             dismissButton = {
                 TextButton(
-                    onClick = { tripToDelete = null },
+                    onClick = { tripToDeleteId = null },
                     shape = CircleShape,
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
@@ -1045,10 +1085,11 @@ fun HistoryScreen(
     }
 
     // Assign Session to Trip Dialog
+    val sessionToAssignTrip = sessionToAssignTripId?.let { sid -> sessions.firstOrNull { it.id == sid } }
     if (sessionToAssignTrip != null) {
-        val targetSession = sessionToAssignTrip!!
+        val targetSession = sessionToAssignTrip
         AlertDialog(
-            onDismissRequest = { sessionToAssignTrip = null },
+            onDismissRequest = { sessionToAssignTripId = null },
             title = {
                 Column {
                     Text("Assign Trail to Trip", fontWeight = FontWeight.Bold, fontSize = 16.sp)
@@ -1073,7 +1114,7 @@ fun HistoryScreen(
                         selected = targetSession.tripId == null,
                         onClick = {
                             viewModel.assignSessionToTrip(targetSession.id, null)
-                            sessionToAssignTrip = null
+                            sessionToAssignTripId = null
                         },
                         label = { Text("No Trip (Standalone Trail)", fontSize = 12.sp) },
                         shape = RoundedCornerShape(14.dp),
@@ -1086,7 +1127,7 @@ fun HistoryScreen(
                             selected = targetSession.tripId == trip.id,
                             onClick = {
                                 viewModel.assignSessionToTrip(targetSession.id, trip.id)
-                                sessionToAssignTrip = null
+                                sessionToAssignTripId = null
                             },
                             label = { Text(trip.name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
                             shape = RoundedCornerShape(14.dp),
@@ -1097,7 +1138,7 @@ fun HistoryScreen(
                     }
                     OutlinedButton(
                         onClick = {
-                            sessionToAssignTrip = null
+                            sessionToAssignTripId = null
                             newTripNameInput = ""
                             newTripNotesInput = ""
                             showCreateTripDialog = true
@@ -1115,7 +1156,7 @@ fun HistoryScreen(
             },
             confirmButton = {
                 TextButton(
-                    onClick = { sessionToAssignTrip = null },
+                    onClick = { sessionToAssignTripId = null },
                     shape = CircleShape,
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
@@ -1128,12 +1169,13 @@ fun HistoryScreen(
     }
 
     // Rename Trail Dialog
+    val sessionToRename = sessionToRenameId?.let { sid -> sessions.firstOrNull { it.id == sid } }
     if (sessionToRename != null) {
-        val target = sessionToRename!!
+        val target = sessionToRename
         var renameTouched by remember(target.id) { mutableStateOf(false) }
         val isRenameMissing = renameTouched && renameInput.isBlank()
         AlertDialog(
-            onDismissRequest = { sessionToRename = null },
+            onDismissRequest = { sessionToRenameId = null },
             title = {
                 Text("Rename Trail", fontWeight = FontWeight.Bold, fontSize = 16.sp)
             },
@@ -1161,7 +1203,7 @@ fun HistoryScreen(
                         onDone = {
                             if (renameInput.isNotBlank()) {
                                 viewModel.renameSession(target.id, renameInput)
-                                sessionToRename = null
+                                sessionToRenameId = null
                             } else {
                                 renameTouched = true
                             }
@@ -1177,7 +1219,7 @@ fun HistoryScreen(
                 Button(
                     onClick = {
                         viewModel.renameSession(target.id, renameInput)
-                        sessionToRename = null
+                        sessionToRenameId = null
                     },
                     enabled = renameInput.isNotBlank(),
                     shape = CircleShape,
@@ -1188,7 +1230,7 @@ fun HistoryScreen(
             },
             dismissButton = {
                 TextButton(
-                    onClick = { sessionToRename = null },
+                    onClick = { sessionToRenameId = null },
                     shape = CircleShape,
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
@@ -1201,15 +1243,16 @@ fun HistoryScreen(
     }
 
     // Delete Confirmation Dialog
+    val sessionToDelete = sessionToDeleteId?.let { sid -> sessions.firstOrNull { it.id == sid } }
     if (sessionToDelete != null) {
-        val target = sessionToDelete!!
+        val target = sessionToDelete
         val deleteMessage = if (target.isRecording) {
             "\"${target.name}\" is currently recording. Deleting it will stop live tracking and permanently erase ${target.formattedDistance} (${target.pointCount} trackpoints, ${target.waypointCount} waypoints). This cannot be undone."
         } else {
             "Permanently delete \"${target.name}\" (${target.formattedDistance}, ${target.pointCount} trackpoints, ${target.waypointCount} waypoints)? This cannot be undone."
         }
         AlertDialog(
-            onDismissRequest = { sessionToDelete = null },
+            onDismissRequest = { sessionToDeleteId = null },
             title = {
                 Text(
                     text = if (target.isRecording) "Stop & Delete Active Trail?" else "Delete Recorded Trail?",
@@ -1228,7 +1271,7 @@ fun HistoryScreen(
                 Button(
                     onClick = {
                         viewModel.deleteSession(target.id)
-                        sessionToDelete = null
+                        sessionToDeleteId = null
                     },
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
@@ -1246,7 +1289,7 @@ fun HistoryScreen(
             },
             dismissButton = {
                 TextButton(
-                    onClick = { sessionToDelete = null },
+                    onClick = { sessionToDeleteId = null },
                     shape = CircleShape,
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
@@ -1268,7 +1311,11 @@ fun HistoryScreen(
         val sizeLabel = remember(payload.byteSize) { formatExportSize(payload.byteSize) }
 
         AlertDialog(
-            onDismissRequest = { pendingExport = null },
+            onDismissRequest = {
+                viewModel.clearPendingExportPayload()
+                pendingExportSessionId = null
+                pendingExportFormatName = null
+            },
             title = {
                 Column {
                     Text(
@@ -1343,7 +1390,9 @@ fun HistoryScreen(
                                 coroutineScope.launch {
                                     val shared = shareExportFile(context, payload)
                                     if (shared) {
-                                        pendingExport = null
+                                        viewModel.clearPendingExportPayload()
+                                        pendingExportSessionId = null
+                                        pendingExportFormatName = null
                                     }
                                 }
                             },
@@ -1366,7 +1415,11 @@ fun HistoryScreen(
             },
             confirmButton = {
                 TextButton(
-                    onClick = { pendingExport = null },
+                    onClick = {
+                        viewModel.clearPendingExportPayload()
+                        pendingExportSessionId = null
+                        pendingExportFormatName = null
+                    },
                     shape = CircleShape,
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
@@ -1408,8 +1461,8 @@ fun HistoryScreen(
                 showSavedPlacesDialog = false
                 onNavigateBack?.invoke()
             },
-            onAssignTrip = { place -> placeToAssignTrip = place },
-            onEditPlace = { place -> placeToEdit = place },
+            onAssignTrip = { place -> placeToAssignTripId = place.id },
+            onEditPlace = { place -> placeToEditId = place.id },
             onOpenPhoto = { path -> expandedPhotoPath = path },
             onDeletePlace = { place ->
                 viewModel.deleteSavedPlace(place.id)
@@ -1420,10 +1473,11 @@ fun HistoryScreen(
     }
 
     // Assign Saved Place to Trip Dialog
+    val placeToAssignTrip = placeToAssignTripId?.let { pid -> savedPlaces.firstOrNull { it.id == pid } }
     if (placeToAssignTrip != null) {
-        val targetPlace = placeToAssignTrip!!
+        val targetPlace = placeToAssignTrip
         AlertDialog(
-            onDismissRequest = { placeToAssignTrip = null },
+            onDismissRequest = { placeToAssignTripId = null },
             title = {
                 Column {
                     Text("Assign Place to Trip", fontWeight = FontWeight.Bold, fontSize = 16.sp)
@@ -1448,7 +1502,7 @@ fun HistoryScreen(
                         selected = targetPlace.tripId == null,
                         onClick = {
                             viewModel.assignPlaceToTrip(targetPlace.id, null)
-                            placeToAssignTrip = null
+                            placeToAssignTripId = null
                         },
                         label = { Text("Standalone (No Trip)", fontSize = 12.sp) },
                         shape = RoundedCornerShape(14.dp),
@@ -1461,7 +1515,7 @@ fun HistoryScreen(
                             selected = targetPlace.tripId == trip.id,
                             onClick = {
                                 viewModel.assignPlaceToTrip(targetPlace.id, trip.id)
-                                placeToAssignTrip = null
+                                placeToAssignTripId = null
                             },
                             label = { Text(trip.name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
                             shape = RoundedCornerShape(14.dp),
@@ -1472,7 +1526,7 @@ fun HistoryScreen(
                     }
                     OutlinedButton(
                         onClick = {
-                            placeToAssignTrip = null
+                            placeToAssignTripId = null
                             newTripNameInput = ""
                             newTripNotesInput = ""
                             showCreateTripDialog = true
@@ -1490,7 +1544,7 @@ fun HistoryScreen(
             },
             confirmButton = {
                 TextButton(
-                    onClick = { placeToAssignTrip = null },
+                    onClick = { placeToAssignTripId = null },
                     shape = CircleShape,
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
@@ -1503,16 +1557,17 @@ fun HistoryScreen(
     }
 
     // Edit Saved Place Dialog
+    val placeToEdit = placeToEditId?.let { pid -> savedPlaces.firstOrNull { it.id == pid } }
     if (placeToEdit != null) {
-        val targetPlace = placeToEdit!!
+        val targetPlace = placeToEdit
         val categories = remember { listOf("Spot", "Lodge", "Camp", "Trailhead", "Viewpoint", "Water", "Medical") }
-        var editName by remember(targetPlace.id) { mutableStateOf(targetPlace.name) }
-        var editCategory by remember(targetPlace.id) { mutableStateOf(targetPlace.category.ifBlank { "Spot" }) }
-        var editNote by remember(targetPlace.id) { mutableStateOf(targetPlace.note) }
-        var editTripId by remember(targetPlace.id) { mutableStateOf(targetPlace.tripId) }
+        var editName by rememberSaveable(targetPlace.id) { mutableStateOf(targetPlace.name) }
+        var editCategory by rememberSaveable(targetPlace.id) { mutableStateOf(targetPlace.category.ifBlank { "Spot" }) }
+        var editNote by rememberSaveable(targetPlace.id) { mutableStateOf(targetPlace.note) }
+        var editTripId by rememberSaveable(targetPlace.id) { mutableStateOf(targetPlace.tripId) }
 
         AlertDialog(
-            onDismissRequest = { placeToEdit = null },
+            onDismissRequest = { placeToEditId = null },
             title = {
                 Text("Edit Saved Place", fontWeight = FontWeight.Bold, fontSize = 16.sp)
             },
@@ -1618,7 +1673,7 @@ fun HistoryScreen(
                             tripId = editTripId
                         )
                         Toast.makeText(context, "Updated saved place", Toast.LENGTH_SHORT).show()
-                        placeToEdit = null
+                        placeToEditId = null
                     },
                     shape = CircleShape,
                     modifier = Modifier
@@ -1630,7 +1685,7 @@ fun HistoryScreen(
             },
             dismissButton = {
                 TextButton(
-                    onClick = { placeToEdit = null },
+                    onClick = { placeToEditId = null },
                     shape = CircleShape,
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {

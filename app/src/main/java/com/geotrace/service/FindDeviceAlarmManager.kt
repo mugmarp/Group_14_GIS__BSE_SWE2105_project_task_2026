@@ -189,6 +189,7 @@ object FindDeviceAlarmManager {
         if (!canPostNotifications(context)) return
         val openIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(MainActivity.EXTRA_NAV_TARGET_SCREEN, "GROUPS")
         }
         val pendingOpen = PendingIntent.getActivity(
             context,

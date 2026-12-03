@@ -1559,8 +1559,10 @@ class LocationForegroundService : Service() {
         isPausedUi: Boolean = false,
         isNavigatingUi: Boolean = false
     ): Notification {
+        val targetScreenName = if (isRecordingUi || isNavigatingUi) "MAP" else "GROUPS"
         val openIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(MainActivity.EXTRA_NAV_TARGET_SCREEN, targetScreenName)
         }
         val pendingOpen = PendingIntent.getActivity(
             this, 0, openIntent,
@@ -1802,6 +1804,7 @@ class LocationForegroundService : Service() {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         val openIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(MainActivity.EXTRA_NAV_TARGET_SCREEN, "MAP")
         }
         val pendingOpen = PendingIntent.getActivity(
             this, 4199, openIntent,

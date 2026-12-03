@@ -864,21 +864,23 @@ fun MapScreen(
                                 }
                             }
 
-                            IconButton(
-                                onClick = onOpenMenu,
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(CircleShape)
-                                    .background(customColors.surfaceContainerLow, CircleShape)
-                                    .border(1.dp, colorScheme.outlineVariant.copy(alpha = 0.7f), CircleShape)
-                                    .testTag("menu_btn")
-                            ) {
-                                Icon(
-                                    Icons.Default.Menu,
-                                    contentDescription = "Open Application Menu",
-                                    tint = colorScheme.primary,
-                                    modifier = Modifier.size(20.dp)
-                                )
+                            if (!isPickingGeofenceCenter) {
+                                IconButton(
+                                    onClick = onOpenMenu,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(CircleShape)
+                                        .background(customColors.surfaceContainerLow, CircleShape)
+                                        .border(1.dp, colorScheme.outlineVariant.copy(alpha = 0.7f), CircleShape)
+                                        .testTag("menu_btn")
+                                ) {
+                                    Icon(
+                                        Icons.Default.Menu,
+                                        contentDescription = "Open Application Menu",
+                                        tint = colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -1166,8 +1168,8 @@ fun MapScreen(
                 }
             }
 
-            // Quick Floating Badges Row (hidden during turn-by-turn nav or route preview for clear map space)
-            if (curNavState == null && navPreviewState is NavPreviewState.Idle) {
+            // Quick Floating Badges Row (hidden during turn-by-turn nav, route preview, or geofence map-pick)
+            if (curNavState == null && navPreviewState is NavPreviewState.Idle && !isPickingGeofenceCenter) {
             val badgesScrollState = rememberScrollState()
             Row(
                 modifier = Modifier
