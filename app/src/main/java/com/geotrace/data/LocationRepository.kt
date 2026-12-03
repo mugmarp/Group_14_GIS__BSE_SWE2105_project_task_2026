@@ -25,7 +25,10 @@ import com.geotrace.model.SpeedUnit
 import com.geotrace.model.TrackingMode
 import com.geotrace.model.TrackingSession
 import com.geotrace.model.TrailWaypoint
+import com.geotrace.data.export.ImportedRoute
+import com.geotrace.data.export.TrackImporter
 import com.geotrace.model.TripGroup
+import org.json.JSONArray
 import org.json.JSONObject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -222,6 +225,119 @@ class LocationRepository(
     fun clearParkedSpot() {
         prefs.edit().remove("parked_spot_json").apply()
         _parkedSpot.value = null
+    }
+
+    suspend fun saveImportedRoute(route: ImportedRoute?) = withContext(Dispatchers.IO) {
+        val file = File(context.filesDir, "imported_route.json")
+        if (route == null) {
+            runCatching { if (file.exists()) file.delete() }
+            return@withContext
+        }
+        try {
+            val ptsArr = JSONArray()
+            for (pt in route.points) {
+                ptsArr.put(
+                    JSONArray().apply {
+                        put(pt.latitude)
+                        put(pt.longitude)
+                        put(pt.altitude)
+                        put(pt.timestamp)
+                    }
+                )
+            }
+            val wpsArr = JSONArray()
+            for (wp in route.waypoints) {
+                wpsArr.put(
+                    JSONObject().apply {
+                        put("id", wp.id)
+                        put("name", wp.name)
+                        put("note", wp.note)
+                        put("latitude", wp.latitude)
+                        put("longitude", wp.longitude)
+                        put("altitude", wp.altitude)
+                        put("timestamp", wp.timestamp)
+                    }
+                )
+            }
+            val obj = JSONObject().apply {
+                put("id", route.id)
+                put("name", route.name)
+                put("sourceFormat", route.sourceFormat)
+                put("points", ptsArr)
+                put("waypoints", wpsArr)
+            }
+            val tmpFile = File(context.filesDir, "imported_route.json.tmp")
+            tmpFile.writeText(obj.toString(), Charsets.UTF_8)
+            if (!tmpFile.renameTo(file)) {
+                file.writeText(obj.toString(), Charsets.UTF_8)
+                tmpFile.delete()
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    suspend fun loadImportedRoute(): ImportedRoute? = withContext(Dispatchers.IO) {
+        val file = File(context.filesDir, "imported_route.json")
+        if (!file.exists()) return@withContext null
+        return@withContext try {
+            val raw = file.readText(Charsets.UTF_8)
+            val obj = JSONObject(raw)
+            val id = obj.optString("id").ifBlank { UUID.randomUUID().toString() }
+            val name = obj.optString("name").ifBlank { "Imported Route" }
+            val format = obj.optString("sourceFormat").ifBlank { "GPX" }
+            val ptsArr = obj.optJSONArray("points") ?: JSONArray()
+            val pts = ArrayList<LocationPoint>(ptsArr.length())
+            for (i in 0 until ptsArr.length()) {
+                val arr = ptsArr.optJSONArray(i) ?: continue
+                if (arr.length() < 2) continue
+                val lat = arr.optDouble(0, Double.NaN)
+                val lon = arr.optDouble(1, Double.NaN)
+                if (!lat.isFinite() || !lon.isFinite()) continue
+                pts.add(
+                    LocationPoint(
+                        sessionId = id,
+                        latitude = lat,
+                        longitude = lon,
+                        accuracy = 5f,
+                        speed = 0f,
+                        altitude = arr.optDouble(2, 0.0),
+                        bearing = 0f,
+                        provider = "IMPORT_$format",
+                        timestamp = arr.optLong(3, 0L)
+                    )
+                )
+            }
+            val wpsArr = obj.optJSONArray("waypoints") ?: JSONArray()
+            val wps = ArrayList<TrailWaypoint>(wpsArr.length())
+            for (i in 0 until wpsArr.length()) {
+                val wObj = wpsArr.optJSONObject(i) ?: continue
+                val lat = wObj.optDouble("latitude", Double.NaN)
+                val lon = wObj.optDouble("longitude", Double.NaN)
+                if (!lat.isFinite() || !lon.isFinite()) continue
+                wps.add(
+                    TrailWaypoint(
+                        id = wObj.optString("id").ifBlank { UUID.randomUUID().toString() },
+                        sessionId = id,
+                        name = wObj.optString("name").ifBlank { "WPT-${i + 1}" },
+                        note = wObj.optString("note"),
+                        latitude = lat,
+                        longitude = lon,
+                        altitude = wObj.optDouble("altitude", 0.0),
+                        accuracy = 5f,
+                        timestamp = wObj.optLong("timestamp", 0L)
+                    )
+                )
+            }
+            if (pts.isEmpty() && wps.isEmpty()) null else TrackImporter.buildRoute(
+                id = id,
+                name = name,
+                sourceFormat = format,
+                points = pts,
+                waypoints = wps
+            )
+        } catch (_: Exception) {
+            null
+        }
     }
 
     @Volatile
@@ -1240,6 +1356,52 @@ class LocationRepository(
         }
     }
 
+    suspend fun updateWaypoint(
+        waypointId: String,
+        sessionId: String,
+        name: String,
+        note: String,
+        newPhotoUri: String? = null,
+        clearPhoto: Boolean = false
+    ): List<TrailWaypoint> = withContext(Dispatchers.IO) {
+        recordingMutex.withLock {
+            val db = dbHelper.writableDatabase
+            var existingPhoto = ""
+            db.query(
+                LocationDbHelper.TABLE_WAYPOINTS,
+                arrayOf("photo_uri"),
+                "id = ?",
+                arrayOf(waypointId),
+                null, null, null
+            ).use { c ->
+                if (c.moveToFirst()) {
+                    existingPhoto = c.getString(0) ?: ""
+                }
+            }
+            val finalPhotoUri = when {
+                clearPhoto -> ""
+                newPhotoUri != null -> newPhotoUri.trim()
+                else -> existingPhoto
+            }
+            val cv = ContentValues().apply {
+                put("name", name.trim().ifBlank { "Waypoint" })
+                put("note", note.trim())
+                put("photo_uri", finalPhotoUri)
+            }
+            db.update(LocationDbHelper.TABLE_WAYPOINTS, cv, "id = ?", arrayOf(waypointId))
+            if (existingPhoto.isNotBlank() && existingPhoto != finalPhotoUri) {
+                deleteUnusedWaypointPhotos(db, listOf(existingPhoto))
+            }
+            val updated = queryWaypointsSync(db, sessionId)
+            val current = _activeSession.value
+            if (current != null && current.id == sessionId) {
+                _activeWaypoints.value = updated
+            }
+            loadSessionsInternal()
+            updated
+        }
+    }
+
     suspend fun renameSession(sessionId: String, newName: String) = withContext(Dispatchers.IO) {
         val cleaned = newName.trim()
         if (cleaned.isBlank()) return@withContext
@@ -2134,18 +2296,41 @@ class LocationRepository(
         name: String,
         category: String,
         note: String,
-        tripId: String?
+        tripId: String?,
+        newPhotoUri: String? = null,
+        clearPhoto: Boolean = false
     ) = withContext(Dispatchers.IO) {
         recordingMutex.withLock {
             val db = dbHelper.writableDatabase
+            var existingPhoto = ""
+            db.query(
+                LocationDbHelper.TABLE_SAVED_PLACES,
+                arrayOf("photo_uri"),
+                "id = ?",
+                arrayOf(id),
+                null, null, null
+            ).use { c ->
+                if (c.moveToFirst()) {
+                    existingPhoto = c.getString(0) ?: ""
+                }
+            }
+            val finalPhotoUri = when {
+                clearPhoto -> ""
+                newPhotoUri != null -> newPhotoUri.trim()
+                else -> existingPhoto
+            }
             val validTripId = resolveExistingTripId(db, tripId)
             val cv = ContentValues().apply {
                 put("name", name.trim().ifBlank { "Saved Spot" })
                 put("category", category.trim().ifBlank { "Spot" })
                 put("note", note.trim())
+                put("photo_uri", finalPhotoUri)
                 if (validTripId != null) put("trip_id", validTripId) else putNull("trip_id")
             }
             db.update(LocationDbHelper.TABLE_SAVED_PLACES, cv, "id = ?", arrayOf(id))
+            if (existingPhoto.isNotBlank() && existingPhoto != finalPhotoUri) {
+                deleteUnusedWaypointPhotos(db, listOf(existingPhoto))
+            }
             loadSavedPlacesInternal()
         }
     }
@@ -2282,6 +2467,20 @@ class LocationRepository(
         )
         loadTripsInternal()
         trip
+    }
+
+    suspend fun updateTrip(tripId: String, name: String, notes: String = "") = withContext(Dispatchers.IO) {
+        val cleaned = name.trim()
+        if (cleaned.isBlank()) return@withContext
+        recordingMutex.withLock {
+            val db = dbHelper.writableDatabase
+            val cv = ContentValues().apply {
+                put("name", cleaned)
+                put("notes", notes.trim())
+            }
+            db.update(LocationDbHelper.TABLE_TRIPS, cv, "id = ?", arrayOf(tripId))
+            loadTripsInternal()
+        }
     }
 
     suspend fun deleteTrip(tripId: String) = withContext(Dispatchers.IO) {

@@ -851,7 +851,7 @@ internal fun GeofenceZoneCard(
                     fontFeatureSettings = "tnum"
                 ),
                 color = colorScheme.onSurface,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
 
@@ -1010,25 +1010,26 @@ private fun GeofenceEditDialog(
     val fallbackLat: Double? = initialZone?.latitude ?: currentLocation?.latitude ?: usableMapBounds?.centerLatitude
     val fallbackLon: Double? = initialZone?.longitude ?: currentLocation?.longitude ?: usableMapBounds?.centerLongitude
 
-    var name by remember(draft?.latitude, draft?.longitude, preset?.name, initialZone?.id, isNew) {
+    var name by rememberSaveable(draft?.latitude, draft?.longitude, preset?.name, initialZone?.id, isNew) {
         mutableStateOf(
             draft?.name ?: preset?.name ?: initialZone?.name ?: "Safe Zone"
         )
     }
 
-    var radius by remember(draft?.latitude, draft?.longitude, preset?.name, initialZone?.id, isNew) {
+    var radius by rememberSaveable(draft?.latitude, draft?.longitude, preset?.name, initialZone?.id, isNew) {
         mutableFloatStateOf(
             draft?.radiusMeters ?: preset?.radiusMeters ?: initialZone?.radiusMeters ?: 250f
         )
     }
 
-    var selectedCategory by remember(draft?.latitude, draft?.longitude, preset?.name, initialZone?.id, isNew) {
+    var selectedCategoryName by rememberSaveable(draft?.latitude, draft?.longitude, preset?.name, initialZone?.id, isNew) {
         mutableStateOf(
-            draft?.category ?: preset?.category ?: initialZone?.category ?: GeofenceCategory.SAFE_ZONE
+            (draft?.category ?: preset?.category ?: initialZone?.category ?: GeofenceCategory.SAFE_ZONE).name
         )
     }
+    val selectedCategory = GeofenceCategory.entries.firstOrNull { it.name == selectedCategoryName } ?: GeofenceCategory.SAFE_ZONE
 
-    var colorHex by remember(draft?.latitude, draft?.longitude, preset?.name, initialZone?.id, isNew) {
+    var colorHex by rememberSaveable(draft?.latitude, draft?.longitude, preset?.name, initialZone?.id, isNew) {
         mutableStateOf(
             draft?.colorHex ?: preset?.colorHex ?: initialZone?.colorHex ?: selectedCategory.defaultColor
         )
@@ -1037,27 +1038,27 @@ private fun GeofenceEditDialog(
     val initialLatValue = draft?.latitude ?: preset?.latitude ?: initialZone?.latitude ?: fallbackLat
     val initialLonValue = draft?.longitude ?: preset?.longitude ?: initialZone?.longitude ?: fallbackLon
 
-    var lat by remember(draft?.latitude, draft?.longitude, preset?.name, initialZone?.id, isNew) {
+    var lat by rememberSaveable(draft?.latitude, draft?.longitude, preset?.name, initialZone?.id, isNew) {
         mutableStateOf(
             initialLatValue?.let { String.format(Locale.US, "%.5f", it) } ?: ""
         )
     }
 
-    var lon by remember(draft?.latitude, draft?.longitude, preset?.name, initialZone?.id, isNew) {
+    var lon by rememberSaveable(draft?.latitude, draft?.longitude, preset?.name, initialZone?.id, isNew) {
         mutableStateOf(
             initialLonValue?.let { String.format(Locale.US, "%.5f", it) } ?: ""
         )
     }
 
-    var alertOnEntry by remember(draft?.latitude, draft?.longitude, preset?.name, initialZone?.id, isNew) {
+    var alertOnEntry by rememberSaveable(draft?.latitude, draft?.longitude, preset?.name, initialZone?.id, isNew) {
         mutableStateOf(draft?.alertOnEntry ?: initialZone?.alertOnEntry ?: true)
     }
 
-    var alertOnExit by remember(draft?.latitude, draft?.longitude, preset?.name, initialZone?.id, isNew) {
+    var alertOnExit by rememberSaveable(draft?.latitude, draft?.longitude, preset?.name, initialZone?.id, isNew) {
         mutableStateOf(draft?.alertOnExit ?: initialZone?.alertOnExit ?: true)
     }
 
-    var isEnabled by remember(draft?.latitude, draft?.longitude, preset?.name, initialZone?.id, isNew) {
+    var isEnabled by rememberSaveable(draft?.latitude, draft?.longitude, preset?.name, initialZone?.id, isNew) {
         mutableStateOf(draft?.isEnabled ?: initialZone?.isEnabled ?: false)
     }
 
@@ -1132,7 +1133,7 @@ private fun GeofenceEditDialog(
                             FilterChip(
                                 selected = selectedCategory == cat,
                                 onClick = {
-                                    selectedCategory = cat
+                                    selectedCategoryName = cat.name
                                     colorHex = cat.defaultColor
                                 },
                                 label = { Text("${cat.iconEmoji} ${cat.label}", fontSize = 11.sp) },
@@ -1280,7 +1281,9 @@ private fun GeofenceEditDialog(
                                         }
                                     },
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                    modifier = Modifier.heightIn(min = 48.dp)
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("geofence_use_gps_btn")
                                 ) {
                                     Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(14.dp))
                                     Spacer(modifier = Modifier.width(3.dp))
@@ -1306,7 +1309,9 @@ private fun GeofenceEditDialog(
                                     onNext = { focusManager.moveFocus(FocusDirection.Right) }
                                 ),
                                 shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("geofence_lat_input")
                             )
                             OutlinedTextField(
                                 value = lon,
@@ -1319,7 +1324,9 @@ private fun GeofenceEditDialog(
                                     onDone = { keyboardController?.hide() }
                                 ),
                                 shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("geofence_lon_input")
                             )
                         }
                         if (lat.isBlank() || lon.isBlank()) {

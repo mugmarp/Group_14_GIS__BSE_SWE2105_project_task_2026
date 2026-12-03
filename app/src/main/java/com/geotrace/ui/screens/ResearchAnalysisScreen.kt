@@ -352,7 +352,7 @@ fun ResearchAnalysisScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Deadband Filtered: $filteredJitterCount spikes (${String.format(Locale.US, "%.1f", filteredJitterMeters)}m)",
+                                text = "Deadband Filtered (This Launch): $filteredJitterCount spikes (${String.format(Locale.US, "%.1f", filteredJitterMeters)}m)",
                                 style = MaterialTheme.typography.bodySmall.copy(
                                     fontSize = 10.sp,
                                     fontFamily = JetBrainsMonoFontFamily,
@@ -424,6 +424,11 @@ fun ResearchAnalysisScreen(
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.04.sp,
                         color = colorScheme.primary
+                    )
+                    Text(
+                        text = "Weighted elapsed-time averages across saved SQLite history",
+                        fontSize = 10.sp,
+                        color = colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(8.dp))
 

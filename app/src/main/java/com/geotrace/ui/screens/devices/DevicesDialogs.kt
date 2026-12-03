@@ -461,7 +461,7 @@ fun SignOutConfirmDialog(
     onDismiss: () -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    var unlinkDevice by remember { mutableStateOf(false) }
+    var unlinkDevice by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,

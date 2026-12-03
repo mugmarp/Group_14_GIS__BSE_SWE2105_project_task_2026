@@ -99,9 +99,9 @@ fun SettingsScreen(
             onConsumeInitialCategory?.invoke()
         }
     }
-    var showOfflineMapsDialog by remember { mutableStateOf(false) }
-    var showBgSettingsDialog by remember { mutableStateOf(false) }
-    var showProtectionSignInDialog by remember { mutableStateOf(false) }
+    var showOfflineMapsDialog by rememberSaveable { mutableStateOf(false) }
+    var showBgSettingsDialog by rememberSaveable { mutableStateOf(false) }
+    var showProtectionSignInDialog by rememberSaveable { mutableStateOf(false) }
     var isAuthSigningIn by remember { mutableStateOf(false) }
     var isProtectionPermInFlight by remember { mutableStateOf(false) }
 

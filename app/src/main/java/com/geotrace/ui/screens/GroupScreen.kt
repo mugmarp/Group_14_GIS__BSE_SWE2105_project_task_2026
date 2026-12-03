@@ -10,10 +10,12 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.widget.Toast
 import androidx.core.app.ActivityCompat
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,12 +36,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.GroupAdd
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -55,6 +59,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -114,6 +119,7 @@ fun GroupScreen(
     groupViewModel: GroupViewModel,
     currentLocation: LocationPoint?,
     speedUnit: SpeedUnit = SpeedUnit.KMH,
+    onOpenMenu: (() -> Unit)? = null,
     onLocateOnMap: (MapFocusTarget) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -141,6 +147,9 @@ fun GroupScreen(
     val errorMessage by groupViewModel.errorMessage.collectAsState()
 
     var selectedTab by rememberSaveable { mutableStateOf(DevicesSubTab.GROUPS) }
+    BackHandler(enabled = selectedTab != DevicesSubTab.GROUPS) {
+        selectedTab = DevicesSubTab.GROUPS
+    }
     var showCreateDialog by rememberSaveable { mutableStateOf(false) }
     var showJoinDialog by rememberSaveable { mutableStateOf(false) }
     var showCallsignDialog by rememberSaveable { mutableStateOf(false) }
@@ -334,7 +343,27 @@ fun GroupScreen(
                 GeoTraceTopBar(
                     title = "Devices & Tracking Groups",
                     subtitle = "Shared cloud groups, personal device fleet & off-grid P2P radar",
-                    onBack = null
+                    onBack = null,
+                    trailingContent = if (onOpenMenu != null) {
+                        {
+                            IconButton(
+                                onClick = onOpenMenu,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), CircleShape)
+                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), CircleShape)
+                                    .testTag("groups_menu_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Menu,
+                                    contentDescription = "Open Menu",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    } else null
                 )
             }
 

@@ -22,12 +22,14 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,6 +38,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -49,6 +52,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
@@ -62,9 +66,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -386,11 +394,73 @@ fun MainAppScreen(
         }
     }
 
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    val showPrimaryNav = (currentScreen == Screen.MAP && !isPickingGeofenceCenter) || currentScreen == Screen.GROUPS
+    val useNavigationRail = maxWidth >= 720.dp
+    val showBottomBar = showPrimaryNav && !useNavigationRail
+    val showSideRail = showPrimaryNav && useNavigationRail
+
+    Row(modifier = Modifier.fillMaxSize()) {
+        if (showSideRail) {
+            NavigationRail(
+                containerColor = colorScheme.surface,
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .testTag("nav_rail")
+            ) {
+                Spacer(modifier = Modifier.height(12.dp))
+                val navTabs = listOf(
+                    Triple(Screen.MAP, "Map", Icons.Default.Map to Icons.Outlined.OutlinedMap),
+                    Triple(Screen.GROUPS, "Devices", Icons.Default.Group to Icons.Outlined.OutlinedGroup)
+                )
+                navTabs.forEach { (screen, label, icons) ->
+                    val selected = currentScreen == screen
+                    val (filledIcon, outlinedIcon) = icons
+                    NavigationRailItem(
+                        selected = selected,
+                        onClick = { navigateTo(screen, clearToMapRoot = (screen == Screen.MAP)) },
+                        icon = {
+                            Icon(
+                                imageVector = if (selected) filledIcon else outlinedIcon,
+                                contentDescription = if (screen == Screen.MAP) "Map" else "Devices and Tracking Groups"
+                            )
+                        },
+                        label = { Text(label, fontSize = 11.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium) },
+                        colors = NavigationRailItemDefaults.colors(
+                            selectedIconColor = colorScheme.primary,
+                            selectedTextColor = colorScheme.primary,
+                            indicatorColor = colorScheme.primary.copy(alpha = 0.14f),
+                            unselectedIconColor = colorScheme.onSurfaceVariant,
+                            unselectedTextColor = colorScheme.onSurfaceVariant
+                        ),
+                        modifier = Modifier.testTag(if (screen == Screen.MAP) "nav_bottom_map" else "nav_bottom_groups")
+                    )
+                }
+                Spacer(modifier = Modifier.weight(1f))
+                NavigationRailItem(
+                    selected = showMenuSheet,
+                    onClick = {
+                        scope.launch {
+                            showMenuSheet = true
+                            sheetState.show()
+                        }
+                    },
+                    icon = { Icon(Icons.Default.Menu, contentDescription = "Open GeoTrace Menu") },
+                    label = { Text("Menu", fontSize = 11.sp, fontWeight = FontWeight.Medium) },
+                    modifier = Modifier.padding(bottom = 12.dp).testTag("nav_rail_menu")
+                )
+            }
+            VerticalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.6f))
+        }
+
     Scaffold(
+        modifier = Modifier.weight(1f).fillMaxHeight(),
         contentWindowInsets = WindowInsets.safeDrawing,
-        // Compact 48dp Bottom Bar (Map & Devices) — hidden during Geofence Map-Pick mode so user cannot stray
+        // Compact 48dp Bottom Bar (Map & Devices) — hidden during Geofence Map-Pick mode or wide-screen rail
         bottomBar = {
-            if ((currentScreen == Screen.MAP && !isPickingGeofenceCenter) || currentScreen == Screen.GROUPS) {
+            if (showBottomBar) {
                 val navShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
                 val navTopBorderColor = colorScheme.outlineVariant.copy(alpha = 0.7f)
                 Surface(
@@ -653,6 +723,12 @@ fun MainAppScreen(
                                 groupViewModel = groupViewModel,
                                 currentLocation = currentLocation,
                                 speedUnit = settings.speedUnit,
+                                onOpenMenu = {
+                                    scope.launch {
+                                        showMenuSheet = true
+                                        sheetState.show()
+                                    }
+                                },
                                 onLocateOnMap = { target ->
                                     viewModel.clearInspectedTrail()
                                     viewModel.clearSelectedSearchPin()
@@ -713,6 +789,27 @@ fun MainAppScreen(
                                             ).show()
                                         }
                                     }
+                                },
+                                onViewWaypointOnMap = { session, wp ->
+                                    viewModel.clearInspectedTrail()
+                                    groupViewModel.clearMapFocusTarget()
+                                    viewModel.selectSearchResult(
+                                        com.geotrace.model.SearchPlaceResult(
+                                            id = "wp_${wp.id}",
+                                            name = wp.name,
+                                            subtitle = listOfNotNull(
+                                                wp.note.takeIf { it.isNotBlank() },
+                                                session.name,
+                                                "Field Waypoint"
+                                            ).joinToString(" • "),
+                                            latitude = wp.latitude,
+                                            longitude = wp.longitude,
+                                            source = com.geotrace.model.SearchResultSource.SAVED_PLACE,
+                                            photoUri = wp.photoUri
+                                        ),
+                                        saveRecent = false
+                                    )
+                                    navigateTo(Screen.MAP, clearToMapRoot = true)
                                 }
                             )
                             Screen.RESEARCH -> ResearchAnalysisScreen(
@@ -1092,6 +1189,8 @@ fun MainAppScreen(
             }
         }
         }
+    }
+    }
     }
 }
 

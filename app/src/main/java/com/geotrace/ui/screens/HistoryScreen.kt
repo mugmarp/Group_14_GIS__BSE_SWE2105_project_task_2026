@@ -8,6 +8,7 @@ import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -40,7 +41,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddAPhoto
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
@@ -60,6 +63,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -142,6 +146,7 @@ fun HistoryScreen(
     viewModel: TrackerViewModel,
     onNavigateBack: (() -> Unit)? = null,
     onViewTrailOnMap: ((TrackingSession) -> Unit)? = null,
+    onViewWaypointOnMap: ((TrackingSession, TrailWaypoint) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     if (onNavigateBack != null) {
@@ -157,6 +162,7 @@ fun HistoryScreen(
     val sessions by viewModel.allSessions.collectAsState()
     val trips by viewModel.trips.collectAsState()
     val savedPlaces by viewModel.savedPlaces.collectAsState()
+    val importedRoute by viewModel.importedRoute.collectAsState()
     val settings by viewModel.settings.collectAsState()
     val exportingSessionId by viewModel.exportingSessionId.collectAsState()
 
@@ -183,18 +189,45 @@ fun HistoryScreen(
     var showCreateTripDialog by rememberSaveable { mutableStateOf(false) }
     var newTripNameInput by rememberSaveable { mutableStateOf("") }
     var newTripNotesInput by rememberSaveable { mutableStateOf("") }
+    var tripToEditId by rememberSaveable { mutableStateOf<String?>(null) }
+    var editTripNameInput by rememberSaveable { mutableStateOf("") }
+    var editTripNotesInput by rememberSaveable { mutableStateOf("") }
     var tripToDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
     var waypointDialogSessionId by rememberSaveable { mutableStateOf<String?>(null) }
     var sessionWaypoints by remember { mutableStateOf<List<TrailWaypoint>>(emptyList()) }
     var isLoadingWaypoints by remember { mutableStateOf(false) }
+    var waypointToEditId by rememberSaveable { mutableStateOf<String?>(null) }
+    var editWpNameInput by rememberSaveable { mutableStateOf("") }
+    var editWpNoteInput by rememberSaveable { mutableStateOf("") }
+    var editWpPhotoUriInput by rememberSaveable { mutableStateOf<String?>(null) }
+    var editWpRemovePhoto by rememberSaveable { mutableStateOf(false) }
     var expandedPhotoPath by rememberSaveable { mutableStateOf<String?>(null) }
     var elevationDialogSessionId by rememberSaveable { mutableStateOf<String?>(null) }
     var elevationSummary by remember { mutableStateOf<ElevationSummary?>(null) }
     var isLoadingElevation by remember { mutableStateOf(false) }
     var showSavedPlacesDialog by rememberSaveable { mutableStateOf(false) }
     var savedPlacesTripFilterId by rememberSaveable { mutableStateOf<String?>(null) }
+    var savedPlacesSearchQuery by rememberSaveable { mutableStateOf("") }
+    var savedPlacesCategoryFilter by rememberSaveable { mutableStateOf<String?>(null) }
     var placeToAssignTripId by rememberSaveable { mutableStateOf<String?>(null) }
     var placeToEditId by rememberSaveable { mutableStateOf<String?>(null) }
+    var editPlacePhotoUriInput by rememberSaveable { mutableStateOf<String?>(null) }
+    var editPlaceRemovePhoto by rememberSaveable { mutableStateOf(false) }
+    var activePhotoPickerTarget by rememberSaveable { mutableStateOf("place") }
+
+    val pickPhotoLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            if (activePhotoPickerTarget == "waypoint") {
+                editWpPhotoUriInput = uri.toString()
+                editWpRemovePhoto = false
+            } else {
+                editPlacePhotoUriInput = uri.toString()
+                editPlaceRemovePhoto = false
+            }
+        }
+    }
 
     LaunchedEffect(trips) {
         if (selectedTripFilterId != null && selectedTripFilterId != "__UNASSIGNED__" && trips.none { it.id == selectedTripFilterId }) {
@@ -402,54 +435,129 @@ fun HistoryScreen(
                 )
             }
 
-            item(key = "import_external_route_card") {
-                OutlinedButton(
-                    onClick = { importRouteLauncher.launch(arrayOf("*/*")) },
-                    shape = CircleShape,
-                    border = BorderStroke(1.dp, colorScheme.tertiary.copy(alpha = 0.5f)),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = colorScheme.tertiary.copy(alpha = 0.08f),
-                        contentColor = colorScheme.tertiary
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .testTag("history_import_route_btn")
-                ) {
-                    Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(17.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Import External Route (GPX / KML / GeoJSON)",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
+            item(key = "history_quick_actions_row") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { importRouteLauncher.launch(arrayOf("*/*")) },
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, colorScheme.tertiary.copy(alpha = 0.5f)),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = colorScheme.tertiary.copy(alpha = 0.08f),
+                                contentColor = colorScheme.tertiary
+                            ),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("history_import_route_btn")
+                        ) {
+                            Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Import Route",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
 
-            item(key = "saved_places_manager_entry") {
-                OutlinedButton(
-                    onClick = {
-                        savedPlacesTripFilterId = selectedTripFilterId
-                        showSavedPlacesDialog = true
-                    },
-                    shape = CircleShape,
-                    border = BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.45f)),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = colorScheme.primary.copy(alpha = 0.07f),
-                        contentColor = colorScheme.primary
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .testTag("open_saved_places_btn")
-                ) {
-                    Icon(Icons.Default.Bookmark, contentDescription = null, modifier = Modifier.size(17.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Saved Places & Bookmarks (${savedPlaces.size})",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                        OutlinedButton(
+                            onClick = {
+                                savedPlacesTripFilterId = selectedTripFilterId
+                                showSavedPlacesDialog = true
+                            },
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.45f)),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = colorScheme.primary.copy(alpha = 0.07f),
+                                contentColor = colorScheme.primary
+                            ),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("open_saved_places_btn")
+                        ) {
+                            Icon(Icons.Default.Bookmark, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Saved Places (${savedPlaces.size})",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    val loadedRoute = importedRoute
+                    if (loadedRoute != null) {
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = colorScheme.tertiaryContainer.copy(alpha = 0.28f),
+                            border = BorderStroke(1.dp, colorScheme.tertiary.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("history_active_imported_route_card")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Route,
+                                    contentDescription = null,
+                                    tint = colorScheme.tertiary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "${loadedRoute.sourceFormat} Loaded: ${loadedRoute.name}",
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${loadedRoute.formattedDistance} • ${loadedRoute.points.size} pts (saved offline)",
+                                        fontSize = 10.sp,
+                                        color = colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (onNavigateBack != null) {
+                                    TextButton(
+                                        onClick = onNavigateBack,
+                                        shape = CircleShape,
+                                        modifier = Modifier.heightIn(min = 48.dp)
+                                    ) {
+                                        Text("Map", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                IconButton(
+                                    onClick = { viewModel.clearImportedRoute() },
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Clear Imported Route",
+                                        tint = colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -482,13 +590,19 @@ fun HistoryScreen(
                         )
                         for (trip in trips) {
                             val tripSessionCount = sessions.count { it.tripId == trip.id }
+                            val tripBookmarkCount = savedPlaces.count { it.tripId == trip.id }
+                            val chipCountSuffix = when {
+                                tripSessionCount > 0 -> "$tripSessionCount"
+                                tripBookmarkCount > 0 -> "$tripBookmarkCount saved"
+                                else -> "0"
+                            }
                             FilterChip(
                                 selected = selectedTripFilterId == trip.id,
                                 onClick = {
                                     selectedTripFilterId = if (selectedTripFilterId == trip.id) null else trip.id
                                 },
                                 label = {
-                                    Text("${trip.name} ($tripSessionCount)", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("${trip.name} ($chipCountSuffix)", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                 },
                                 shape = CircleShape,
                                 colors = tripChipColors,
@@ -497,7 +611,7 @@ fun HistoryScreen(
                                     .testTag("trip_filter_${trip.id}")
                             )
                         }
-                        if (trips.isNotEmpty()) {
+                        if (trips.isNotEmpty() && sessions.isNotEmpty()) {
                             val unassignedCount = sessions.count { it.tripId.isNullOrBlank() }
                             FilterChip(
                                 selected = selectedTripFilterId == "__UNASSIGNED__",
@@ -542,7 +656,7 @@ fun HistoryScreen(
                         val tripDurLabel = run {
                             val h = tripDurSec / 3600
                             val m = (tripDurSec % 3600) / 60
-                            if (h > 0) "${h}h ${m}m" else "${m}m"
+                            if (h > 0) "${h}h ${m}m" else "${m} min"
                         }
                         Card(
                             modifier = Modifier
@@ -552,7 +666,7 @@ fun HistoryScreen(
                             colors = CardDefaults.cardColors(containerColor = colorScheme.secondaryContainer.copy(alpha = 0.25f)),
                             border = BorderStroke(1.dp, colorScheme.secondary.copy(alpha = 0.45f))
                         ) {
-                            Column(modifier = Modifier.padding(12.dp)) {
+                            Column(modifier = Modifier.padding(14.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -575,28 +689,52 @@ fun HistoryScreen(
                                             )
                                         }
                                     }
-                                    IconButton(
-                                        onClick = { tripToDeleteId = selectedTrip.id },
-                                        modifier = Modifier.size(48.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Delete,
-                                            contentDescription = "Delete Trip Group",
-                                            tint = colorScheme.error,
-                                            modifier = Modifier.size(18.dp)
-                                        )
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(
+                                            onClick = {
+                                                editTripNameInput = selectedTrip.name
+                                                editTripNotesInput = selectedTrip.notes
+                                                tripToEditId = selectedTrip.id
+                                            },
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .testTag("edit_trip_btn")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Edit,
+                                                contentDescription = "Edit Trip Group",
+                                                tint = colorScheme.primary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { tripToDeleteId = selectedTrip.id },
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .testTag("delete_trip_btn")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Delete,
+                                                contentDescription = "Delete Trip Group",
+                                                tint = colorScheme.error,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
                                     }
                                 }
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                    verticalAlignment = Alignment.Top
                                 ) {
                                     MetricItem("DAYS / TRAILS", "${tripSessions.size}", colorScheme.primary)
                                     MetricItem("TRIP DIST", tripDistLabel, colorScheme.secondary)
                                     MetricItem("TIME", tripDurLabel, colorScheme.onSurface)
-                                    Box(
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = colorScheme.tertiary.copy(alpha = 0.12f),
+                                        border = BorderStroke(1.dp, colorScheme.tertiary.copy(alpha = 0.35f)),
                                         modifier = Modifier
                                             .heightIn(min = 48.dp)
                                             .clip(RoundedCornerShape(12.dp))
@@ -604,11 +742,40 @@ fun HistoryScreen(
                                                 savedPlacesTripFilterId = selectedTrip.id
                                                 showSavedPlacesDialog = true
                                             }
-                                            .padding(horizontal = 6.dp, vertical = 4.dp)
-                                            .testTag("trip_bookmarks_metric_btn"),
-                                        contentAlignment = Alignment.CenterStart
+                                            .testTag("trip_bookmarks_metric_btn")
                                     ) {
-                                        MetricItem("BOOKMARKS", "$tripPlacesCount", colorScheme.tertiary, subtitle = "Manage")
+                                        Column(
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                            verticalArrangement = Arrangement.Center
+                                        ) {
+                                            Text(
+                                                text = "BOOKMARKS",
+                                                style = TelemetryHeaderLabelStyle.copy(fontSize = 8.5.sp),
+                                                color = colorScheme.onSurfaceVariant,
+                                                maxLines = 1
+                                            )
+                                            Text(
+                                                text = "$tripPlacesCount",
+                                                style = TelemetryScalarStyle.copy(fontSize = 12.sp),
+                                                color = colorScheme.tertiary,
+                                                maxLines = 1
+                                            )
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text(
+                                                    text = "Manage",
+                                                    fontSize = 9.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = colorScheme.tertiary,
+                                                    maxLines = 1
+                                                )
+                                                Icon(
+                                                    imageVector = Icons.Default.ChevronRight,
+                                                    contentDescription = null,
+                                                    tint = colorScheme.tertiary,
+                                                    modifier = Modifier.size(11.dp)
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -618,6 +785,7 @@ fun HistoryScreen(
             }
 
             if (sessions.isEmpty()) {
+                val activeTripForEmpty = trips.firstOrNull { it.id == selectedTripFilterId }
                 item {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -628,32 +796,74 @@ fun HistoryScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(32.dp),
+                                .padding(24.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Icon(
                                 Icons.Default.Route,
                                 contentDescription = null,
                                 tint = colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(40.dp)
+                                modifier = Modifier.size(38.dp)
                             )
                             Spacer(modifier = Modifier.height(10.dp))
                             Text(
-                                text = "NO RECORDED SESSIONS YET",
-                                fontSize = 13.sp,
+                                text = if (activeTripForEmpty != null) {
+                                    "No trails in \"${activeTripForEmpty.name}\" yet"
+                                } else {
+                                    "NO RECORDED SESSIONS YET"
+                                },
+                                fontSize = 13.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.04.sp,
-                                color = colorScheme.onSurface
+                                color = colorScheme.onSurface,
+                                textAlign = TextAlign.Center
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "Start recording on the Live Map screen to capture real outdoor GPS trajectories.",
+                                text = if (activeTripForEmpty != null) {
+                                    "Record on the Live Map and assign trails here, or bookmark stops into this trip."
+                                } else {
+                                    "Start recording on the Live Map screen to capture real outdoor GPS trajectories."
+                                },
                                 fontSize = 12.sp,
                                 color = colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
                             )
-                            if (onNavigateBack != null) {
-                                Spacer(modifier = Modifier.height(16.dp))
+                            Spacer(modifier = Modifier.height(16.dp))
+                            if (activeTripForEmpty != null) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            savedPlacesTripFilterId = activeTripForEmpty.id
+                                            showSavedPlacesDialog = true
+                                        },
+                                        shape = CircleShape,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                    ) {
+                                        Text("Bookmarks", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                    }
+                                    if (onNavigateBack != null) {
+                                        Button(
+                                            onClick = onNavigateBack,
+                                            shape = CircleShape,
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = colorScheme.primary,
+                                                contentColor = colorScheme.onPrimary
+                                            ),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                        ) {
+                                            Text("Open Map", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                        }
+                                    }
+                                }
+                            } else if (onNavigateBack != null) {
                                 Button(
                                     onClick = onNavigateBack,
                                     shape = CircleShape,
@@ -809,6 +1019,8 @@ fun HistoryScreen(
                 }
 
                 if (filteredSessions.isEmpty()) {
+                    val emptyTrip = trips.firstOrNull { it.id == selectedTripFilterId }
+                    val isPureEmptyTrip = emptyTrip != null && historyQuery.isBlank() && selectedModeFilter == null
                     item(key = "history_empty_filter") {
                         Card(
                             modifier = Modifier.fillMaxWidth(),
@@ -823,21 +1035,30 @@ fun HistoryScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Icon(
-                                    Icons.Default.Search,
+                                    imageVector = if (isPureEmptyTrip) Icons.Default.FolderOpen else Icons.Default.Search,
                                     contentDescription = null,
                                     tint = colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(32.dp)
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Text(
-                                    text = "No matching trails",
+                                    text = if (isPureEmptyTrip) {
+                                        "No trails in \"${emptyTrip!!.name}\" yet"
+                                    } else {
+                                        "No matching trails"
+                                    },
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = colorScheme.onSurface
+                                    color = colorScheme.onSurface,
+                                    textAlign = TextAlign.Center
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = "Try a different search keyword or reset the mode filter.",
+                                    text = if (isPureEmptyTrip) {
+                                        "Use \"Assign Trip\" on any trail below, or record a new trail into this trip from the Live Map."
+                                    } else {
+                                        "Try a different search keyword or reset your trip and mode filters."
+                                    },
                                     fontSize = 12.sp,
                                     color = colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.Center
@@ -852,7 +1073,11 @@ fun HistoryScreen(
                                     shape = CircleShape,
                                     modifier = Modifier.heightIn(min = 48.dp)
                                 ) {
-                                    Text("Clear Filters", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        text = if (isPureEmptyTrip) "Show All Trips" else "Clear Filters",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
                                 }
                             }
                         }
@@ -907,6 +1132,19 @@ fun HistoryScreen(
             isLoading = isLoadingWaypoints,
             coordinateFormat = settings.coordinateFormat,
             onOpenPhoto = { path -> expandedPhotoPath = path },
+            onViewOnMap = onViewWaypointOnMap?.let { cb ->
+                { wp ->
+                    waypointDialogSessionId = null
+                    cb(waypointDialogSession, wp)
+                }
+            },
+            onEditWaypoint = { wp ->
+                editWpNameInput = wp.name
+                editWpNoteInput = wp.note
+                editWpPhotoUriInput = wp.photoUri.takeIf { it.isNotBlank() }
+                editWpRemovePhoto = false
+                waypointToEditId = wp.id
+            },
             onCopyCoordinates = { wp ->
                 val formatted = formatCoordinates(wp.latitude, wp.longitude, settings.coordinateFormat)
                 clipboard.setText(AnnotatedString(formatted))
@@ -919,6 +1157,152 @@ fun HistoryScreen(
                 }
             },
             onDismiss = { waypointDialogSessionId = null }
+        )
+    }
+
+    // Edit Trail Waypoint Dialog
+    val waypointToEdit = waypointToEditId?.let { wid -> sessionWaypoints.firstOrNull { it.id == wid } }
+    if (waypointDialogSession != null && waypointToEdit != null) {
+        AlertDialog(
+            onDismissRequest = { waypointToEditId = null },
+            title = { Text("Edit Waypoint", fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .testTag("edit_waypoint_dialog"),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = editWpNameInput,
+                        onValueChange = { editWpNameInput = it },
+                        label = { Text("Waypoint Name", fontSize = 12.sp) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Words,
+                            imeAction = ImeAction.Next
+                        ),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("edit_wp_name_input")
+                    )
+                    OutlinedTextField(
+                        value = editWpNoteInput,
+                        onValueChange = { editWpNoteInput = it },
+                        label = { Text("Field Note (Optional)", fontSize = 12.sp) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Sentences,
+                            imeAction = ImeAction.Done
+                        ),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("edit_wp_note_input")
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FilledTonalButton(
+                            onClick = {
+                                activePhotoPickerTarget = "waypoint"
+                                pickPhotoLauncher.launch(
+                                    androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            },
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("edit_wp_attach_photo_btn")
+                        ) {
+                            Icon(Icons.Default.AddAPhoto, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (editWpPhotoUriInput.isNullOrBlank()) "Attach Photo" else "Change Photo",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        if (!editWpPhotoUriInput.isNullOrBlank()) {
+                            IconButton(
+                                onClick = {
+                                    editWpPhotoUriInput = null
+                                    editWpRemovePhoto = true
+                                },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Delete,
+                                    contentDescription = "Remove waypoint photo",
+                                    tint = colorScheme.error
+                                )
+                            }
+                        }
+                    }
+                    val previewWpPhoto = editWpPhotoUriInput
+                    if (!previewWpPhoto.isNullOrBlank()) {
+                        val previewAvailable = !previewWpPhoto.startsWith("/") || File(previewWpPhoto).exists()
+                        if (previewAvailable) {
+                            AsyncImage(
+                                model = if (previewWpPhoto.startsWith("/")) File(previewWpPhoto) else previewWpPhoto,
+                                contentDescription = "Waypoint photo preview",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(110.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(14.dp))
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.updateWaypoint(
+                            waypointId = waypointToEdit.id,
+                            sessionId = waypointDialogSession.id,
+                            name = editWpNameInput,
+                            note = editWpNoteInput,
+                            photoPickerUri = editWpPhotoUriInput,
+                            removePhoto = editWpRemovePhoto
+                        ) { updatedList, photoFailed ->
+                            sessionWaypoints = updatedList
+                            val msg = if (photoFailed) {
+                                "Updated waypoint (photo could not be attached)"
+                            } else {
+                                "Updated waypoint"
+                            }
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                        }
+                        waypointToEditId = null
+                    },
+                    enabled = editWpNameInput.isNotBlank(),
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("confirm_edit_wp_btn")
+                ) {
+                    Text("Save", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { waypointToEditId = null },
+                    shape = CircleShape,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text("Cancel", fontSize = 12.sp)
+                }
+            },
+            shape = RoundedCornerShape(28.dp),
+            containerColor = colorScheme.surface
         )
     }
 
@@ -1031,6 +1415,75 @@ fun HistoryScreen(
             dismissButton = {
                 TextButton(
                     onClick = { showCreateTripDialog = false },
+                    shape = CircleShape,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text("Cancel", fontSize = 12.sp)
+                }
+            },
+            shape = RoundedCornerShape(28.dp),
+            containerColor = colorScheme.surface
+        )
+    }
+
+    // Edit Trip Group Dialog
+    val tripToEdit = tripToEditId?.let { tid -> trips.firstOrNull { it.id == tid } }
+    if (tripToEdit != null) {
+        AlertDialog(
+            onDismissRequest = { tripToEditId = null },
+            title = { Text("Edit Trip", fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = editTripNameInput,
+                        onValueChange = { editTripNameInput = it },
+                        label = { Text("Trip Name", fontSize = 12.sp) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Words,
+                            imeAction = ImeAction.Next
+                        ),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("edit_trip_name_input")
+                    )
+                    OutlinedTextField(
+                        value = editTripNotesInput,
+                        onValueChange = { editTripNotesInput = it },
+                        label = { Text("Itinerary Notes (Optional)", fontSize = 12.sp) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Sentences,
+                            imeAction = ImeAction.Done
+                        ),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("edit_trip_notes_input")
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.updateTrip(tripToEdit.id, editTripNameInput, editTripNotesInput) {
+                            Toast.makeText(context, "Updated trip", Toast.LENGTH_SHORT).show()
+                        }
+                        tripToEditId = null
+                    },
+                    enabled = editTripNameInput.isNotBlank(),
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("confirm_edit_trip_btn")
+                ) {
+                    Text("Save Trip", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { tripToEditId = null },
                     shape = CircleShape,
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
@@ -1438,8 +1891,18 @@ fun HistoryScreen(
             trips = trips,
             tripNameById = tripNameById,
             selectedTripFilterId = savedPlacesTripFilterId,
+            searchQuery = savedPlacesSearchQuery,
+            selectedCategoryFilter = savedPlacesCategoryFilter,
             coordinateFormat = settings.coordinateFormat,
             onTripFilterSelected = { savedPlacesTripFilterId = it },
+            onSearchQueryChange = { savedPlacesSearchQuery = it },
+            onCategoryFilterSelected = { savedPlacesCategoryFilter = it },
+            onGoToMap = onNavigateBack?.let { navBack ->
+                {
+                    showSavedPlacesDialog = false
+                    navBack()
+                }
+            },
             onShowOnMap = { place ->
                 val subtitle = listOfNotNull(
                     place.category.takeIf { it.isNotBlank() },
@@ -1462,7 +1925,11 @@ fun HistoryScreen(
                 onNavigateBack?.invoke()
             },
             onAssignTrip = { place -> placeToAssignTripId = place.id },
-            onEditPlace = { place -> placeToEditId = place.id },
+            onEditPlace = { place ->
+                editPlacePhotoUriInput = place.photoUri.takeIf { it.isNotBlank() }
+                editPlaceRemovePhoto = false
+                placeToEditId = place.id
+            },
             onOpenPhoto = { path -> expandedPhotoPath = path },
             onDeletePlace = { place ->
                 viewModel.deleteSavedPlace(place.id)
@@ -1660,6 +2127,64 @@ fun HistoryScreen(
                             }
                         }
                     }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FilledTonalButton(
+                            onClick = {
+                                activePhotoPickerTarget = "place"
+                                pickPhotoLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            },
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("edit_place_attach_photo_btn")
+                        ) {
+                            Icon(Icons.Default.AddAPhoto, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (editPlacePhotoUriInput.isNullOrBlank()) "Attach Photo" else "Change Photo",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        if (!editPlacePhotoUriInput.isNullOrBlank()) {
+                            IconButton(
+                                onClick = {
+                                    editPlacePhotoUriInput = null
+                                    editPlaceRemovePhoto = true
+                                },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Delete,
+                                    contentDescription = "Remove place photo",
+                                    tint = colorScheme.error
+                                )
+                            }
+                        }
+                    }
+                    val previewPlacePhoto = editPlacePhotoUriInput
+                    if (!previewPlacePhoto.isNullOrBlank()) {
+                        val previewAvailable = !previewPlacePhoto.startsWith("/") || File(previewPlacePhoto).exists()
+                        if (previewAvailable) {
+                            AsyncImage(
+                                model = if (previewPlacePhoto.startsWith("/")) File(previewPlacePhoto) else previewPlacePhoto,
+                                contentDescription = "Saved place photo preview",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(110.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(14.dp))
+                            )
+                        }
+                    }
                 }
             },
             confirmButton = {
@@ -1670,9 +2195,17 @@ fun HistoryScreen(
                             name = editName,
                             category = editCategory,
                             note = editNote,
-                            tripId = editTripId
-                        )
-                        Toast.makeText(context, "Updated saved place", Toast.LENGTH_SHORT).show()
+                            tripId = editTripId,
+                            photoPickerUri = editPlacePhotoUriInput,
+                            removePhoto = editPlaceRemovePhoto
+                        ) { photoFailed ->
+                            val msg = if (photoFailed) {
+                                "Updated saved place (photo could not be attached)"
+                            } else {
+                                "Updated saved place"
+                            }
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                        }
                         placeToEditId = null
                     },
                     shape = CircleShape,
@@ -1705,6 +2238,8 @@ private fun TrailWaypointsDialog(
     isLoading: Boolean,
     coordinateFormat: CoordinateFormat,
     onOpenPhoto: (String) -> Unit,
+    onViewOnMap: ((TrailWaypoint) -> Unit)?,
+    onEditWaypoint: (TrailWaypoint) -> Unit,
     onCopyCoordinates: (TrailWaypoint) -> Unit,
     onDeleteWaypoint: (TrailWaypoint) -> Unit,
     onDismiss: () -> Unit
@@ -1766,105 +2301,143 @@ private fun TrailWaypointsDialog(
                                 border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.6f)),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Row(
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(start = 10.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                        .padding(start = 10.dp, end = 8.dp, top = 8.dp, bottom = 6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    if (wp.photoUri.isNotBlank()) {
-                                        val wpPhotoAvailable = !wp.photoUri.startsWith("/") || File(wp.photoUri).exists()
-                                        if (wpPhotoAvailable) {
-                                            AsyncImage(
-                                                model = if (wp.photoUri.startsWith("/")) File(wp.photoUri) else wp.photoUri,
-                                                contentDescription = "${wp.name} field photo",
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier
-                                                    .size(52.dp)
-                                                    .clip(RoundedCornerShape(10.dp))
-                                                    .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(10.dp))
-                                                    .clickable { onOpenPhoto(wp.photoUri) }
-                                            )
-                                        } else {
-                                            Surface(
-                                                shape = RoundedCornerShape(10.dp),
-                                                color = colorScheme.surface,
-                                                border = BorderStroke(1.dp, colorScheme.outlineVariant),
-                                                modifier = Modifier.size(52.dp)
-                                            ) {
-                                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(4.dp)) {
-                                                    Text(
-                                                        text = "Photo\nMissing",
-                                                        fontSize = 8.5.sp,
-                                                        lineHeight = 10.sp,
-                                                        color = colorScheme.onSurfaceVariant,
-                                                        textAlign = TextAlign.Center
-                                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        if (wp.photoUri.isNotBlank()) {
+                                            val wpPhotoAvailable = !wp.photoUri.startsWith("/") || File(wp.photoUri).exists()
+                                            if (wpPhotoAvailable) {
+                                                AsyncImage(
+                                                    model = if (wp.photoUri.startsWith("/")) File(wp.photoUri) else wp.photoUri,
+                                                    contentDescription = "${wp.name} field photo",
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier
+                                                        .size(52.dp)
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(10.dp))
+                                                        .clickable { onOpenPhoto(wp.photoUri) }
+                                                )
+                                            } else {
+                                                Surface(
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    color = colorScheme.surface,
+                                                    border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                                                    modifier = Modifier.size(52.dp)
+                                                ) {
+                                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(4.dp)) {
+                                                        Text(
+                                                            text = "Photo\nMissing",
+                                                            fontSize = 8.5.sp,
+                                                            lineHeight = 10.sp,
+                                                            color = colorScheme.onSurfaceVariant,
+                                                            textAlign = TextAlign.Center
+                                                        )
+                                                    }
                                                 }
                                             }
+                                            Spacer(modifier = Modifier.width(8.dp))
                                         }
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                    }
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "W${idx + 1} • ${wp.name}",
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        if (wp.note.isNotBlank()) {
+                                        Column(modifier = Modifier.weight(1f)) {
                                             Text(
-                                                text = wp.note,
-                                                fontSize = 11.sp,
+                                                text = "W${idx + 1} • ${wp.name}",
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            if (wp.note.isNotBlank()) {
+                                                Text(
+                                                    text = wp.note,
+                                                    fontSize = 11.sp,
+                                                    color = colorScheme.onSurfaceVariant,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            Spacer(modifier = Modifier.height(2.dp))
+                                            Text(
+                                                text = formatCoordinates(wp.latitude, wp.longitude, coordinateFormat),
+                                                style = MaterialTheme.typography.bodySmall.copy(
+                                                    fontSize = 10.sp,
+                                                    fontFamily = JetBrainsMonoFontFamily,
+                                                    fontFeatureSettings = "tnum"
+                                                ),
+                                                color = colorScheme.primary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            val timeText = remember(wp.timestamp) { timeFormatter.format(Date(wp.timestamp)) }
+                                            Text(
+                                                text = "$timeText • Acc ±${wp.accuracy.toInt()}m • Alt ${wp.altitude.toInt()}m",
+                                                fontSize = 10.sp,
                                                 color = colorScheme.onSurfaceVariant,
-                                                maxLines = 2,
+                                                maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                         }
-                                        Spacer(modifier = Modifier.height(2.dp))
-                                        Text(
-                                            text = formatCoordinates(wp.latitude, wp.longitude, coordinateFormat),
-                                            style = MaterialTheme.typography.bodySmall.copy(
-                                                fontSize = 10.sp,
-                                                fontFamily = JetBrainsMonoFontFamily,
-                                                fontFeatureSettings = "tnum"
-                                            ),
-                                            color = colorScheme.primary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        val timeText = remember(wp.timestamp) { timeFormatter.format(Date(wp.timestamp)) }
-                                        Text(
-                                            text = "$timeText • Acc ±${wp.accuracy.toInt()}m • Alt ${wp.altitude.toInt()}m",
-                                            fontSize = 10.sp,
-                                            color = colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
                                     }
-                                    IconButton(
-                                        onClick = { onCopyCoordinates(wp) },
-                                        modifier = Modifier.size(48.dp)
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Icon(
-                                            Icons.Default.ContentCopy,
-                                            contentDescription = "Copy ${wp.name} coordinates",
-                                            tint = colorScheme.primary,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                    IconButton(
-                                        onClick = { onDeleteWaypoint(wp) },
-                                        modifier = Modifier.size(48.dp)
-                                    ) {
-                                        Icon(
-                                            Icons.Default.Delete,
-                                            contentDescription = "Delete ${wp.name}",
-                                            tint = colorScheme.error,
-                                            modifier = Modifier.size(18.dp)
-                                        )
+                                        if (onViewOnMap != null) {
+                                            OutlinedButton(
+                                                onClick = { onViewOnMap(wp) },
+                                                shape = CircleShape,
+                                                contentPadding = PaddingValues(horizontal = 10.dp),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .heightIn(min = 48.dp)
+                                            ) {
+                                                Icon(Icons.Default.Map, contentDescription = null, modifier = Modifier.size(15.dp))
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text("Map", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                            }
+                                        }
+                                        OutlinedButton(
+                                            onClick = { onEditWaypoint(wp) },
+                                            shape = CircleShape,
+                                            contentPadding = PaddingValues(horizontal = 10.dp),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                        ) {
+                                            Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(15.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("Edit", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                        }
+                                        IconButton(
+                                            onClick = { onCopyCoordinates(wp) },
+                                            modifier = Modifier.size(48.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Default.ContentCopy,
+                                                contentDescription = "Copy ${wp.name} coordinates",
+                                                tint = colorScheme.primary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { onDeleteWaypoint(wp) },
+                                            modifier = Modifier.size(48.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Delete,
+                                                contentDescription = "Delete ${wp.name}",
+                                                tint = colorScheme.error,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -2588,8 +3161,13 @@ private fun SavedPlacesManagerDialog(
     trips: List<TripGroup>,
     tripNameById: Map<String, String>,
     selectedTripFilterId: String?,
+    searchQuery: String,
+    selectedCategoryFilter: String?,
     coordinateFormat: CoordinateFormat,
     onTripFilterSelected: (String?) -> Unit,
+    onSearchQueryChange: (String) -> Unit,
+    onCategoryFilterSelected: (String?) -> Unit,
+    onGoToMap: (() -> Unit)?,
     onShowOnMap: (SavedPlace) -> Unit,
     onAssignTrip: (SavedPlace) -> Unit,
     onEditPlace: (SavedPlace) -> Unit,
@@ -2599,11 +3177,21 @@ private fun SavedPlacesManagerDialog(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val customColors = LocalCustomColors.current
-    val filteredPlaces = remember(savedPlaces, selectedTripFilterId) {
-        when (selectedTripFilterId) {
-            null -> savedPlaces
-            "__UNASSIGNED__" -> savedPlaces.filter { it.tripId.isNullOrBlank() }
-            else -> savedPlaces.filter { it.tripId == selectedTripFilterId }
+    val placeCategories = remember { listOf("Spot", "Lodge", "Camp", "Trailhead", "Viewpoint", "Water", "Medical") }
+    val filteredPlaces = remember(savedPlaces, selectedTripFilterId, searchQuery, selectedCategoryFilter) {
+        val q = searchQuery.trim()
+        savedPlaces.filter { place ->
+            val tripOk = when (selectedTripFilterId) {
+                null -> true
+                "__UNASSIGNED__" -> place.tripId.isNullOrBlank()
+                else -> place.tripId == selectedTripFilterId
+            }
+            val catOk = selectedCategoryFilter == null || place.category.equals(selectedCategoryFilter, ignoreCase = true)
+            val queryOk = q.isEmpty() ||
+                place.name.contains(q, ignoreCase = true) ||
+                place.note.contains(q, ignoreCase = true) ||
+                place.category.contains(q, ignoreCase = true)
+            tripOk && catOk && queryOk
         }
     }
 
@@ -2656,6 +3244,64 @@ private fun SavedPlacesManagerDialog(
                             contentDescription = "Close Saved Places",
                             tint = colorScheme.onSurfaceVariant
                         )
+                    }
+                }
+
+                if (savedPlaces.isNotEmpty()) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = onSearchQueryChange,
+                        placeholder = { Text("Search saved places...", fontSize = 12.sp) },
+                        leadingIcon = {
+                            Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(17.dp))
+                        },
+                        trailingIcon = if (searchQuery.isNotEmpty()) {
+                            {
+                                IconButton(
+                                    onClick = { onSearchQueryChange("") },
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(Icons.Default.Close, contentDescription = "Clear search", modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        } else null,
+                        singleLine = true,
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("saved_places_search_input")
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FilterChip(
+                            selected = selectedCategoryFilter == null,
+                            onClick = { onCategoryFilterSelected(null) },
+                            label = { Text("All Types", fontSize = 11.sp) },
+                            shape = CircleShape,
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        )
+                        for (cat in placeCategories) {
+                            val catCount = savedPlaces.count { it.category.equals(cat, ignoreCase = true) }
+                            if (catCount > 0 || selectedCategoryFilter == cat) {
+                                FilterChip(
+                                    selected = selectedCategoryFilter.equals(cat, ignoreCase = true),
+                                    onClick = {
+                                        onCategoryFilterSelected(
+                                            if (selectedCategoryFilter.equals(cat, ignoreCase = true)) null else cat
+                                        )
+                                    },
+                                    label = { Text("$cat ($catCount)", fontSize = 11.sp) },
+                                    shape = CircleShape,
+                                    modifier = Modifier.heightIn(min = 48.dp)
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -2720,17 +3366,42 @@ private fun SavedPlacesManagerDialog(
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = "No saved places in this view",
+                                text = if (savedPlaces.isEmpty()) "No saved places yet" else "No saved places match filters",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = colorScheme.onSurface
                             )
                             Text(
-                                text = "Long-press anywhere on the map or tap Save Place on any pin to bookmark a spot offline.",
+                                text = "Long-press anywhere on the map or tap Save Spot to bookmark a lodge, camp, or trailhead offline.",
                                 fontSize = 11.sp,
                                 color = colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
                             )
+                            if (savedPlaces.isEmpty() && onGoToMap != null) {
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Button(
+                                    onClick = onGoToMap,
+                                    shape = CircleShape,
+                                    modifier = Modifier.heightIn(min = 48.dp)
+                                ) {
+                                    Icon(Icons.Default.Map, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Open Map to Drop Pin", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+                            } else if (savedPlaces.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(10.dp))
+                                OutlinedButton(
+                                    onClick = {
+                                        onSearchQueryChange("")
+                                        onCategoryFilterSelected(null)
+                                        onTripFilterSelected(null)
+                                    },
+                                    shape = CircleShape,
+                                    modifier = Modifier.heightIn(min = 48.dp)
+                                ) {
+                                    Text("Reset Filters", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
                         }
                     }
                 } else {

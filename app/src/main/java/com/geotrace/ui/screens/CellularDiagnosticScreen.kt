@@ -1,9 +1,11 @@
 package com.geotrace.ui.screens
 
 import android.Manifest
+import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.app.ActivityCompat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -52,11 +54,13 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -94,17 +98,22 @@ fun CellularDiagnosticScreen(
         BackHandler { onNavigateBack() }
     }
 
+    val context = LocalContext.current
     val colorScheme = MaterialTheme.colorScheme
     val customColors = LocalCustomColors.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var hasLocationPermission by remember { mutableStateOf(viewModel.hasCellLocationPermission()) }
+    var permissionDeniedOnce by rememberSaveable { mutableStateOf(false) }
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         hasLocationPermission = granted
         if (granted) {
+            permissionDeniedOnce = false
             viewModel.refreshCellTowers()
+        } else {
+            permissionDeniedOnce = true
         }
     }
 
@@ -235,9 +244,20 @@ fun CellularDiagnosticScreen(
         // Serving Cell Mast Card / Cached Room Snapshot / Permission Prompt / Empty State
         item {
             if (!hasLocationPermission) {
+                val activity = context as? Activity
+                val isPermanentlyDenied = permissionDeniedOnce && activity != null &&
+                    !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.ACCESS_FINE_LOCATION)
                 CellPermissionRequiredCard(
+                    showAppSettingsButton = isPermanentlyDenied || permissionDeniedOnce,
                     onGrantPermission = {
-                        permissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                        if (isPermanentlyDenied) {
+                            com.geotrace.ui.screens.devices.openAppLocationSettings(context)
+                        } else {
+                            permissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                        }
+                    },
+                    onOpenAppSettings = {
+                        com.geotrace.ui.screens.devices.openAppLocationSettings(context)
                     }
                 )
             } else if (servingCell != null) {
@@ -387,7 +407,9 @@ fun CellularDiagnosticScreen(
 
 @Composable
 private fun CellPermissionRequiredCard(
-    onGrantPermission: () -> Unit
+    showAppSettingsButton: Boolean = false,
+    onGrantPermission: () -> Unit,
+    onOpenAppSettings: () -> Unit = {}
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val customColors = LocalCustomColors.current
@@ -449,6 +471,20 @@ private fun CellPermissionRequiredCard(
                 Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text("Grant Location Permission", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+            if (showAppSettingsButton) {
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = onOpenAppSettings,
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("cell_open_app_settings_btn")
+                ) {
+                    Icon(Icons.Default.Settings, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Open App Settings", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
             }
         }
     }

@@ -319,6 +319,11 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 if (LocationForegroundService.hasLocationPermission(app)) {
                     LocationForegroundService.startNavigationMode(app)
                 }
+            } else {
+                val restoredImported = repository.loadImportedRoute()
+                if (restoredImported != null && _importedRoute.value == null) {
+                    _importedRoute.value = restoredImported
+                }
             }
             if (activeSession.value == null && isUiForeground) {
                 startStandbyLocationUpdates()
@@ -1147,10 +1152,41 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         name: String,
         category: String,
         note: String,
-        tripId: String?
+        tripId: String?,
+        photoPickerUri: String? = null,
+        removePhoto: Boolean = false,
+        onUpdated: ((Boolean) -> Unit)? = null
     ) {
         viewModelScope.launch {
-            repository.updateSavedPlace(id, name, category, note, tripId)
+            var photoFailed = false
+            val newPhotoPath: String? = if (!removePhoto && !photoPickerUri.isNullOrBlank()) {
+                if (photoPickerUri.startsWith("/")) {
+                    photoPickerUri
+                } else {
+                    repository.copyPhotoToAppStorage(photoPickerUri).also { copied ->
+                        if (copied == null) photoFailed = true
+                    }
+                }
+            } else {
+                null
+            }
+            try {
+                repository.updateSavedPlace(
+                    id = id,
+                    name = name,
+                    category = category,
+                    note = note,
+                    tripId = tripId,
+                    newPhotoUri = newPhotoPath,
+                    clearPhoto = removePhoto
+                )
+            } catch (e: Exception) {
+                if (!newPhotoPath.isNullOrBlank() && !newPhotoPath.equals(photoPickerUri)) {
+                    repository.deleteAppPhotoFileIfUnused(newPhotoPath)
+                }
+                throw e
+            }
+            onUpdated?.invoke(photoFailed)
         }
     }
 
@@ -1170,6 +1206,13 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             val trip = repository.createTrip(name, notes)
             onCreated?.invoke(trip)
+        }
+    }
+
+    fun updateTrip(tripId: String, name: String, notes: String = "", onUpdated: (() -> Unit)? = null) {
+        viewModelScope.launch {
+            repository.updateTrip(tripId, name, notes)
+            onUpdated?.invoke()
         }
     }
 
@@ -1537,6 +1580,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         rerouteJob?.cancel()
         _navPreviewState.value = NavPreviewState.Idle
         _importedRoute.value = null
+        viewModelScope.launch { repository.saveImportedRoute(null) }
         _isBacktrackingActiveTrail.value = false
         if (_activeGuideTarget.value?.badge == "ROUTE" || _activeGuideTarget.value?.badge == "BACKTRACK") {
             _activeGuideTarget.value = null
@@ -1894,6 +1938,54 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun updateWaypoint(
+        waypointId: String,
+        sessionId: String,
+        name: String,
+        note: String,
+        photoPickerUri: String? = null,
+        removePhoto: Boolean = false,
+        onUpdated: ((List<TrailWaypoint>, Boolean) -> Unit)? = null
+    ) {
+        viewModelScope.launch {
+            var photoFailed = false
+            val newPhotoPath: String? = if (!removePhoto && !photoPickerUri.isNullOrBlank()) {
+                if (photoPickerUri.startsWith("/")) {
+                    photoPickerUri
+                } else {
+                    repository.copyPhotoToAppStorage(photoPickerUri).also { copied ->
+                        if (copied == null) photoFailed = true
+                    }
+                }
+            } else {
+                null
+            }
+            val updated = try {
+                repository.updateWaypoint(
+                    waypointId = waypointId,
+                    sessionId = sessionId,
+                    name = name,
+                    note = note,
+                    newPhotoUri = newPhotoPath,
+                    clearPhoto = removePhoto
+                )
+            } catch (e: Exception) {
+                if (!newPhotoPath.isNullOrBlank() && !newPhotoPath.equals(photoPickerUri)) {
+                    repository.deleteAppPhotoFileIfUnused(newPhotoPath)
+                }
+                throw e
+            }
+            val currentInspected = _inspectedTrail.value
+            if (currentInspected != null && currentInspected.session.id == sessionId) {
+                _inspectedTrail.value = currentInspected.copy(
+                    session = currentInspected.session.copy(waypointCount = updated.size),
+                    waypoints = updated
+                )
+            }
+            onUpdated?.invoke(updated, photoFailed)
+        }
+    }
+
     fun inspectSessionOnMap(session: TrackingSession, onResult: ((Boolean) -> Unit)? = null) {
         viewModelScope.launch {
             val points = repository.getPointsForSession(session.id)
@@ -1976,6 +2068,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 _isMapFollowPaused.value = true
                 lastHandledImportedRouteId = null
                 _importedRoute.value = route
+                repository.saveImportedRoute(route)
             }
             onResult(result)
         }
@@ -1984,12 +2077,14 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     fun clearImportedRoute() {
         _importedRoute.value = null
         lastHandledImportedRouteId = null
+        viewModelScope.launch { repository.saveImportedRoute(null) }
     }
 
     fun startBacktrackActiveTrail(): Boolean {
         val pts = activeTrailPoints.value
         if (pts.size < 2) return false
         _importedRoute.value = null
+        viewModelScope.launch { repository.saveImportedRoute(null) }
         lastRouteNavKey = null
         lastRouteMatchedIdx = null
         _isBacktrackingActiveTrail.value = true

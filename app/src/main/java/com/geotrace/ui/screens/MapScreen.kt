@@ -58,6 +58,7 @@ import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Directions
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -69,6 +70,7 @@ import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.NightsStay
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RadioButtonChecked
@@ -1264,6 +1266,241 @@ fun MapScreen(
                     }
                 }
 
+                // 1-Tap SOS Emergency Share Chip
+                Surface(
+                    shape = CircleShape,
+                    color = colorScheme.error.copy(alpha = 0.14f).compositeOver(colorScheme.surface),
+                    shadowElevation = 3.dp,
+                    border = BorderStroke(1.dp, colorScheme.error.copy(alpha = 0.7f)),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clip(CircleShape)
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            val sosBody = viewModel.buildCurrentSosMessage()
+                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, "GeoTrace SOS Emergency Position")
+                                putExtra(Intent.EXTRA_TEXT, sosBody)
+                            }
+                            val chooser = Intent.createChooser(sendIntent, "Send SOS Coordinates")
+                            if (context !is Activity) {
+                                chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            try {
+                                context.startActivity(chooser)
+                            } catch (_: Exception) {
+                                Toast.makeText(
+                                    context,
+                                    "No compatible messaging or share app installed.",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                        .testTag("sos_quick_chip")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Warning,
+                            contentDescription = "Share Emergency SOS Coordinates",
+                            tint = colorScheme.error,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = "SOS",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colorScheme.error
+                        )
+                    }
+                }
+
+                // Standalone Save Place Bookmark Chip
+                Surface(
+                    shape = CircleShape,
+                    color = colorScheme.surface,
+                    shadowElevation = 3.dp,
+                    border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clip(CircleShape)
+                        .clickable {
+                            val loc = currentLocation
+                            val bounds = currentMapBounds
+                            val lat = loc?.latitude ?: bounds?.centerLatitude
+                            val lon = loc?.longitude ?: bounds?.centerLongitude
+                            if (lat == null || lon == null || (lat == 0.0 && lon == 0.0)) {
+                                Toast.makeText(context, "Waiting for GPS lock or map center.", Toast.LENGTH_SHORT).show()
+                            } else {
+                                savePlaceNameInput = ""
+                                savePlaceCategory = "Spot"
+                                savePlaceNoteInput = ""
+                                savePlaceLat = lat
+                                savePlaceLon = lon
+                                savePlaceAlt = loc?.altitude ?: 0.0
+                                savePlaceTripId = null
+                                savePlacePhotoUriInput = null
+                                showSavePlaceDialog = true
+                            }
+                        }
+                        .testTag("save_spot_quick_chip")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.BookmarkAdd,
+                            contentDescription = "Save Place Bookmark",
+                            tint = colorScheme.secondary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = if (savedPlaces.isNotEmpty()) "Save (${savedPlaces.size})" else "Save Spot",
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colorScheme.onSurface
+                        )
+                    }
+                }
+
+                // Persistent Park / Base Camp Pin Chip
+                Surface(
+                    shape = CircleShape,
+                    color = if (parkedSpot != null) customColors.warning.copy(alpha = 0.14f).compositeOver(colorScheme.surface) else colorScheme.surface,
+                    shadowElevation = 3.dp,
+                    border = BorderStroke(1.dp, if (parkedSpot != null) customColors.warning else colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clip(CircleShape)
+                        .clickable {
+                            if (parkedSpot == null) {
+                                val loc = currentLocation
+                                if (loc == null) {
+                                    Toast.makeText(context, "Waiting for GPS lock to save Park/Camp pin.", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    viewModel.saveParkedSpot(loc.latitude, loc.longitude, "Parked Vehicle / Camp")
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    Toast.makeText(context, "Saved Park/Camp spot at current position.", Toast.LENGTH_SHORT).show()
+                                }
+                            } else {
+                                showParkedSpotDialog = true
+                            }
+                        }
+                        .testTag("park_camp_quick_chip")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.LocalParking,
+                            contentDescription = "Mark or Guide to Parked Vehicle / Camp",
+                            tint = if (parkedSpot != null) customColors.warning else colorScheme.primary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        val parkChipText = if (parkedSpot != null) {
+                            val spot = parkedSpot!!
+                            val dist = currentLocation?.let { cur ->
+                                viewModel.calculateDistanceMeters(cur.latitude, cur.longitude, spot.latitude, spot.longitude)
+                            }
+                            if (dist == null) "Park Saved"
+                            else if (dist < 1000.0) "Park ${dist.toInt()}m"
+                            else String.format(Locale.US, "Park %.1fkm", dist / 1000.0)
+                        } else {
+                            "Park/Camp"
+                        }
+                        Text(
+                            text = parkChipText,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colorScheme.onSurface
+                        )
+                    }
+                }
+
+                // Backtrack Active Trail Chip (shown when recording >= 2 points)
+                if (activeSession != null && trailPoints.size >= 2) {
+                    Surface(
+                        shape = CircleShape,
+                        color = if (isBacktrackingActiveTrail) colorScheme.tertiary.copy(alpha = 0.16f).compositeOver(colorScheme.surface) else colorScheme.surface,
+                        shadowElevation = 3.dp,
+                        border = BorderStroke(1.dp, if (isBacktrackingActiveTrail) colorScheme.tertiary else colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clip(CircleShape)
+                            .clickable {
+                                if (isBacktrackingActiveTrail) {
+                                    viewModel.stopBacktrackActiveTrail()
+                                } else {
+                                    if (viewModel.startBacktrackActiveTrail()) {
+                                        Toast.makeText(context, "Backtrack guide active toward trail start", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            }
+                            .testTag("backtrack_trail_chip")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Undo,
+                                contentDescription = "Backtrack Active Trail",
+                                tint = if (isBacktrackingActiveTrail) colorScheme.tertiary else colorScheme.secondary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = if (isBacktrackingActiveTrail) "Backtracking" else "Backtrack",
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isBacktrackingActiveTrail) colorScheme.tertiary else colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+
+                // Import GPX / KML / GeoJSON Route Chip
+                Surface(
+                    shape = CircleShape,
+                    color = if (importedRoute != null) colorScheme.tertiary.copy(alpha = 0.14f).compositeOver(colorScheme.surface) else colorScheme.surface,
+                    shadowElevation = 3.dp,
+                    border = BorderStroke(1.dp, if (importedRoute != null) colorScheme.tertiary else colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clip(CircleShape)
+                        .clickable {
+                            importRouteLauncher.launch(arrayOf("*/*"))
+                        }
+                        .testTag("import_route_chip")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.UploadFile,
+                            contentDescription = "Import GPX, KML, or GeoJSON Route",
+                            tint = if (importedRoute != null) colorScheme.tertiary else colorScheme.primary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = importedRoute?.sourceFormat?.let { "$it Route" } ?: "Import Route",
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colorScheme.onSurface
+                        )
+                    }
+                }
+
                 // Floating Positioning Profile Pill
                 Surface(
                     shape = CircleShape,
@@ -1544,241 +1781,6 @@ fun MapScreen(
                                 color = if (sunsetWarn) customColors.warning else colorScheme.onSurface
                             )
                         }
-                    }
-                }
-
-                // Persistent Park / Base Camp Pin Chip
-                Surface(
-                    shape = CircleShape,
-                    color = if (parkedSpot != null) customColors.warning.copy(alpha = 0.14f).compositeOver(colorScheme.surface) else colorScheme.surface,
-                    shadowElevation = 3.dp,
-                    border = BorderStroke(1.dp, if (parkedSpot != null) customColors.warning else colorScheme.outlineVariant),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .clip(CircleShape)
-                        .clickable {
-                            if (parkedSpot == null) {
-                                val loc = currentLocation
-                                if (loc == null) {
-                                    Toast.makeText(context, "Waiting for GPS lock to save Park/Camp pin.", Toast.LENGTH_SHORT).show()
-                                } else {
-                                    viewModel.saveParkedSpot(loc.latitude, loc.longitude, "Parked Vehicle / Camp")
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    Toast.makeText(context, "Saved Park/Camp spot at current position.", Toast.LENGTH_SHORT).show()
-                                }
-                            } else {
-                                showParkedSpotDialog = true
-                            }
-                        }
-                        .testTag("park_camp_quick_chip")
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.LocalParking,
-                            contentDescription = "Mark or Guide to Parked Vehicle / Camp",
-                            tint = if (parkedSpot != null) customColors.warning else colorScheme.primary,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(5.dp))
-                        val parkChipText = if (parkedSpot != null) {
-                            val spot = parkedSpot!!
-                            val dist = currentLocation?.let { cur ->
-                                viewModel.calculateDistanceMeters(cur.latitude, cur.longitude, spot.latitude, spot.longitude)
-                            }
-                            if (dist == null) "Park Saved"
-                            else if (dist < 1000.0) "Park ${dist.toInt()}m"
-                            else String.format(Locale.US, "Park %.1fkm", dist / 1000.0)
-                        } else {
-                            "Park/Camp"
-                        }
-                        Text(
-                            text = parkChipText,
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = colorScheme.onSurface
-                        )
-                    }
-                }
-
-                // Backtrack Active Trail Chip (shown when recording >= 2 points)
-                if (activeSession != null && trailPoints.size >= 2) {
-                    Surface(
-                        shape = CircleShape,
-                        color = if (isBacktrackingActiveTrail) colorScheme.tertiary.copy(alpha = 0.16f).compositeOver(colorScheme.surface) else colorScheme.surface,
-                        shadowElevation = 3.dp,
-                        border = BorderStroke(1.dp, if (isBacktrackingActiveTrail) colorScheme.tertiary else colorScheme.outlineVariant),
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .clip(CircleShape)
-                            .clickable {
-                                if (isBacktrackingActiveTrail) {
-                                    viewModel.stopBacktrackActiveTrail()
-                                } else {
-                                    if (viewModel.startBacktrackActiveTrail()) {
-                                        Toast.makeText(context, "Backtrack guide active toward trail start", Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                            }
-                            .testTag("backtrack_trail_chip")
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Undo,
-                                contentDescription = "Backtrack Active Trail",
-                                tint = if (isBacktrackingActiveTrail) colorScheme.tertiary else colorScheme.secondary,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(
-                                text = if (isBacktrackingActiveTrail) "Backtracking" else "Backtrack",
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isBacktrackingActiveTrail) colorScheme.tertiary else colorScheme.onSurface
-                            )
-                        }
-                    }
-                }
-
-                // Import GPX / KML / GeoJSON Route Chip
-                Surface(
-                    shape = CircleShape,
-                    color = if (importedRoute != null) colorScheme.tertiary.copy(alpha = 0.14f).compositeOver(colorScheme.surface) else colorScheme.surface,
-                    shadowElevation = 3.dp,
-                    border = BorderStroke(1.dp, if (importedRoute != null) colorScheme.tertiary else colorScheme.outlineVariant),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .clip(CircleShape)
-                        .clickable {
-                            importRouteLauncher.launch(arrayOf("*/*"))
-                        }
-                        .testTag("import_route_chip")
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.UploadFile,
-                            contentDescription = "Import GPX, KML, or GeoJSON Route",
-                            tint = if (importedRoute != null) colorScheme.tertiary else colorScheme.primary,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text(
-                            text = importedRoute?.sourceFormat?.let { "$it Route" } ?: "Import Route",
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = colorScheme.onSurface
-                        )
-                    }
-                }
-
-                // Standalone Save Place Bookmark Chip
-                Surface(
-                    shape = CircleShape,
-                    color = colorScheme.surface,
-                    shadowElevation = 3.dp,
-                    border = BorderStroke(1.dp, colorScheme.outlineVariant),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .clip(CircleShape)
-                        .clickable {
-                            val loc = currentLocation
-                            val bounds = currentMapBounds
-                            val lat = loc?.latitude ?: bounds?.centerLatitude
-                            val lon = loc?.longitude ?: bounds?.centerLongitude
-                            if (lat == null || lon == null || (lat == 0.0 && lon == 0.0)) {
-                                Toast.makeText(context, "Waiting for GPS lock or map center.", Toast.LENGTH_SHORT).show()
-                            } else {
-                                savePlaceNameInput = ""
-                                savePlaceCategory = "Spot"
-                                savePlaceNoteInput = ""
-                                savePlaceLat = lat
-                                savePlaceLon = lon
-                                savePlaceAlt = loc?.altitude ?: 0.0
-                                savePlaceTripId = null
-                                savePlacePhotoUriInput = null
-                                showSavePlaceDialog = true
-                            }
-                        }
-                        .testTag("save_spot_quick_chip")
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.BookmarkAdd,
-                            contentDescription = "Save Place Bookmark",
-                            tint = colorScheme.secondary,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text(
-                            text = if (savedPlaces.isNotEmpty()) "Save (${savedPlaces.size})" else "Save Spot",
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = colorScheme.onSurface
-                        )
-                    }
-                }
-
-                // 1-Tap SOS Emergency Share Chip
-                Surface(
-                    shape = CircleShape,
-                    color = colorScheme.error.copy(alpha = 0.14f).compositeOver(colorScheme.surface),
-                    shadowElevation = 3.dp,
-                    border = BorderStroke(1.dp, colorScheme.error.copy(alpha = 0.7f)),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .clip(CircleShape)
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            val sosBody = viewModel.buildCurrentSosMessage()
-                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_SUBJECT, "GeoTrace SOS Emergency Position")
-                                putExtra(Intent.EXTRA_TEXT, sosBody)
-                            }
-                            val chooser = Intent.createChooser(sendIntent, "Send SOS Coordinates")
-                            if (context !is Activity) {
-                                chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            }
-                            try {
-                                context.startActivity(chooser)
-                            } catch (_: Exception) {
-                                Toast.makeText(
-                                    context,
-                                    "No compatible messaging or share app installed.",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                        }
-                        .testTag("sos_quick_chip")
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Warning,
-                            contentDescription = "Share Emergency SOS Coordinates",
-                            tint = colorScheme.error,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text(
-                            text = "SOS",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = colorScheme.error
-                        )
                     }
                 }
 
@@ -3074,6 +3076,16 @@ fun MapScreen(
 
                 HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.5f))
 
+                if (remoteGroupMembers.isNotEmpty()) {
+                    Text(
+                        text = "GROUP MEMBERS (${remoteGroupMembers.size})",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = colorScheme.primary,
+                        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
+                    )
+                }
+
                 for (member in remoteGroupMembers) {
                     val dist = if (currentLocation != null) member.distanceToMeters(currentLocation!!.latitude, currentLocation!!.longitude) else null
                     val distStr = when {
@@ -3158,6 +3170,16 @@ fun MapScreen(
                     }
                 }
 
+                if (deduplicatedPersonalDevices.isNotEmpty()) {
+                    Text(
+                        text = "MY DEVICES (${deduplicatedPersonalDevices.size})",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = customColors.fleetAccent,
+                        modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
+                    )
+                }
+
                 for (device in deduplicatedPersonalDevices) {
                     val hasCoords = device.latitude != 0.0 || device.longitude != 0.0
                     val dist = if (currentLocation != null && hasCoords) {
@@ -3203,7 +3225,7 @@ fun MapScreen(
                             .testTag("sheet_device_${device.deviceId}")
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(
@@ -3234,14 +3256,39 @@ fun MapScreen(
                                     color = if (devStale) customColors.warning else colorScheme.onSurfaceVariant
                                 )
                             }
+                            if (groupViewModel != null) {
+                                IconButton(
+                                    onClick = { groupViewModel.ringPersonalDevice(device) },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("sheet_ring_device_${device.deviceId}")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.NotificationsActive,
+                                        contentDescription = "Ring ${device.deviceName.ifBlank { device.deviceModel }}",
+                                        tint = customColors.warning,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
                             Icon(
                                 imageVector = Icons.Default.MyLocation,
                                 contentDescription = "Locate on Map",
                                 tint = colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.padding(end = 6.dp).size(18.dp)
                             )
                         }
                     }
+                }
+
+                if (nearbyPeers.isNotEmpty()) {
+                    Text(
+                        text = "NEARBY P2P PEERS (${nearbyPeers.size})",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = colorScheme.tertiary,
+                        modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
+                    )
                 }
 
                 for (peer in nearbyPeers) {
@@ -3290,7 +3337,7 @@ fun MapScreen(
                             .testTag("sheet_p2p_${peer.endpointId}")
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(
@@ -3321,11 +3368,26 @@ fun MapScreen(
                                     color = colorScheme.onSurfaceVariant
                                 )
                             }
+                            if (groupViewModel != null) {
+                                IconButton(
+                                    onClick = { groupViewModel.ringP2PPeer(peer.endpointId, peer.displayName) },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("sheet_ring_p2p_${peer.endpointId}")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.NotificationsActive,
+                                        contentDescription = "Ring ${peer.displayName}",
+                                        tint = colorScheme.tertiary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
                             Icon(
                                 imageVector = Icons.Default.MyLocation,
                                 contentDescription = "Locate on Map",
                                 tint = colorScheme.tertiary,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.padding(end = 6.dp).size(18.dp)
                             )
                         }
                     }
@@ -3338,6 +3400,8 @@ fun MapScreen(
     // Saved Parked Vehicle / Base Camp Dialog
     if (showParkedSpotDialog && parkedSpot != null) {
         val spot = parkedSpot!!
+        var parkedNameDraft by rememberSaveable(spot.name, spot.savedAtMs) { mutableStateOf(spot.name) }
+        var confirmOverwritePark by rememberSaveable(spot.savedAtMs) { mutableStateOf(false) }
         val savedTimeStr = remember(spot.savedAtMs) {
             SimpleDateFormat("dd MMM, HH:mm", Locale.getDefault()).format(Date(spot.savedAtMs))
         }
@@ -3356,11 +3420,56 @@ fun MapScreen(
                 )
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         text = "${formatCoordinates(spot.latitude, spot.longitude, settings.coordinateFormat)}\n$distLabel • Saved $savedTimeStr",
                         fontSize = 12.sp,
                         color = colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = parkedNameDraft,
+                        onValueChange = { parkedNameDraft = it },
+                        label = { Text("Pin Label") },
+                        singleLine = true,
+                        trailingIcon = {
+                            val trimmed = parkedNameDraft.trim()
+                            if (trimmed.isNotEmpty() && trimmed != spot.name) {
+                                IconButton(
+                                    onClick = {
+                                        viewModel.saveParkedSpot(spot.latitude, spot.longitude, trimmed, spot.note)
+                                        Toast.makeText(context, "Renamed pin to $trimmed", Toast.LENGTH_SHORT).show()
+                                    },
+                                    modifier = Modifier.testTag("park_dialog_save_name_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = "Save Pin Name",
+                                        tint = colorScheme.primary
+                                    )
+                                }
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.Edit,
+                                    contentDescription = null,
+                                    tint = colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                val trimmed = parkedNameDraft.trim()
+                                if (trimmed.isNotEmpty() && trimmed != spot.name) {
+                                    viewModel.saveParkedSpot(spot.latitude, spot.longitude, trimmed, spot.note)
+                                    Toast.makeText(context, "Renamed pin to $trimmed", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        ),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("park_dialog_name_input")
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -3368,7 +3477,8 @@ fun MapScreen(
                     ) {
                         FilledTonalButton(
                             onClick = {
-                                viewModel.setTargetFinder(spot.name, spot.latitude, spot.longitude, "PARK / CAMP")
+                                val activeName = parkedNameDraft.trim().ifBlank { spot.name }
+                                viewModel.setTargetFinder(activeName, spot.latitude, spot.longitude, "PARK / CAMP")
                                 showParkedSpotDialog = false
                             },
                             shape = CircleShape,
@@ -3383,16 +3493,29 @@ fun MapScreen(
                         }
                         FilledTonalButton(
                             onClick = {
-                                val loc = currentLocation
-                                if (loc != null) {
-                                    viewModel.saveParkedSpot(loc.latitude, loc.longitude, spot.name)
-                                    Toast.makeText(context, "Updated Park/Camp location", Toast.LENGTH_SHORT).show()
-                                    showParkedSpotDialog = false
+                                if (!confirmOverwritePark) {
+                                    confirmOverwritePark = true
                                 } else {
-                                    Toast.makeText(context, "Awaiting GPS fix", Toast.LENGTH_SHORT).show()
+                                    val loc = currentLocation
+                                    if (loc != null) {
+                                        val activeName = parkedNameDraft.trim().ifBlank { spot.name }
+                                        viewModel.saveParkedSpot(loc.latitude, loc.longitude, activeName, spot.note)
+                                        Toast.makeText(context, "Moved Park/Camp pin to current GPS", Toast.LENGTH_SHORT).show()
+                                        showParkedSpotDialog = false
+                                    } else {
+                                        Toast.makeText(context, "Awaiting GPS fix", Toast.LENGTH_SHORT).show()
+                                    }
                                 }
                             },
                             shape = CircleShape,
+                            colors = if (confirmOverwritePark) {
+                                ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = customColors.warning.copy(alpha = 0.22f),
+                                    contentColor = customColors.warning
+                                )
+                            } else {
+                                ButtonDefaults.filledTonalButtonColors()
+                            },
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
@@ -3400,14 +3523,55 @@ fun MapScreen(
                         ) {
                             Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(5.dp))
-                            Text("Mark Here", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = if (confirmOverwritePark) "Confirm Move" else "Mark Here",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
+                    }
+                    if (confirmOverwritePark) {
+                        Text(
+                            text = "Tap Confirm Move to replace saved coordinates with your current GPS fix.",
+                            fontSize = 10.5.sp,
+                            color = customColors.warning
+                        )
+                    }
+                    FilledTonalButton(
+                        onClick = {
+                            val activeName = parkedNameDraft.trim().ifBlank { spot.name }
+                            viewModel.savePlace(
+                                name = activeName,
+                                category = "Camp",
+                                note = "Saved from Park / Base Camp pin",
+                                latitude = spot.latitude,
+                                longitude = spot.longitude,
+                                onSaved = { _, _ ->
+                                    Toast.makeText(context, "Saved '$activeName' to Bookmarks", Toast.LENGTH_SHORT).show()
+                                }
+                            )
+                        },
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("park_dialog_bookmark_btn")
+                    ) {
+                        Icon(Icons.Default.BookmarkAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Save to Bookmarks (Camp)", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             },
             confirmButton = {
                 TextButton(
-                    onClick = { showParkedSpotDialog = false },
+                    onClick = {
+                        val trimmed = parkedNameDraft.trim()
+                        if (trimmed.isNotEmpty() && trimmed != spot.name) {
+                            viewModel.saveParkedSpot(spot.latitude, spot.longitude, trimmed, spot.note)
+                        }
+                        showParkedSpotDialog = false
+                    },
                     shape = CircleShape,
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
